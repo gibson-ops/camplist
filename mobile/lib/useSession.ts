@@ -198,6 +198,11 @@ export function signOut() {
   return session.auth.signOut();
 }
 
+/** Emails someone an invitation to be `personId`; see api/src/invite.ts. */
+export function invitePerson(personId: string, email: string) {
+  return session.invite(personId, email);
+}
+
 /**
  * Identities whose bootstrap has been started, so it happens once per identity rather than once per
  * component.
@@ -341,7 +346,11 @@ export function useHousehold(userId?: string) {
     /** Guest households this account left behind, waiting to be merged in. See lib/merge.ts. */
     pendingMerge: strandedElsewhere(parsePending(profile?.pendingMerge), household?.id),
     /** The person record for whoever is signed in — the "mine" in "my list". */
-    personId: profile?.personas?.[0]?.id,
+    // The one in THIS household: someone who joined by invitation still has a person in the
+    // household they came from until it's merged.
+    personId: (
+      profile?.personas?.find((p) => p.householdId === household?.id) ?? profile?.personas?.[0]
+    )?.id,
     /** Explicit list expand/collapse overrides; see lib/listPrefs.ts. */
     listPrefs: parseListPrefs(profile?.listPrefs),
     isReady: Boolean(household),

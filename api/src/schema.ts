@@ -113,6 +113,8 @@ export const invitations = pgTable(
     status: text('status'),
     createdAt: date('created_at'),
     householdId: text('household_id'),
+    /** The person the invitee becomes: signing in links this person to their profile. */
+    personId: text('person_id'),
   },
   (t) => indexes('invitations', [t.householdId]),
 );

@@ -66,21 +66,19 @@ urgency.
 thesis: a list that gets better every trip. **Done.**
 
 **Track B — make it multi-user.** Accounts, invitations, letting someone else own their own
-list. Accounts are done; invitations are what's left.
+list. Accounts and invitations are done; delegation is what's left.
 
 ---
 
 ## Next, in order
 
-### 1. Invitations, then delegation — Track B
+### 1. Delegation — Track B
 
-Auth landed (see "Where we are"), which was Track B's first step and also the fix for the
-split-household bug. Everything below was gated on it and no longer is.
+Invitations are built: a person's sheet invites them by email, and signing in with that address
+makes them that person in the household (`api/src/invite.ts`). What's left:
 
-Only when a second person has a reason to show up.
-
-- `invitations` exists but has **no link to a person** — that's the one schema gap. Inviting
-  someone should be able to say "this is Brooke", the person record that already exists.
+- **The owner is often still "Me".** Onboarding doesn't make you name yourself, so everyone you
+  invite sees you as "Me". Ask for the inviter's name the first time they invite someone.
 - The gate for whether delegation is even offered is already in the schema: **`people.profile`**.
   A person with a linked profile is a real account; without one they're a local record only the
   owner can manage, and offering to hand them their list would be offering something impossible.
@@ -329,8 +327,6 @@ Distinct from the backlog above: these are loose ends rather than features.
 - **Split households across platforms — fix shipped, never verified.** Email sign-in plus the
   merge screen is the answer, but nobody has actually signed the same account in on web and native
   and confirmed one household comes back. Worth ten minutes before trusting it.
-- **Membership hole** — a client that knows a household UUID can add itself. Documented in
-  `instant.perms.ts`; the fix is gated on invitations.
 - **Deprecated schema fields** — `tripType`, `travel`, `lodging`, `setting` are all superseded by
   their plural forms and still read as fallbacks. `axesOf()` in `mobile/lib/tripMeta.ts` is the
   single place that collapses them, so it's one function to delete when the attrs are dropped.

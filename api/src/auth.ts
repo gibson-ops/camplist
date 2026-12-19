@@ -31,24 +31,33 @@ if (IS_PRODUCTION && (!process.env.BETTER_AUTH_SECRET || !RESEND_API_KEY)) {
  */
 export const devCodes = RESEND_API_KEY ? undefined : new Map<string, string>();
 
-/** Sends the sign-in code, or logs it when no email provider is configured (local dev). */
-async function sendCode(email: string, otp: string) {
-  if (!RESEND_API_KEY) {
-    devCodes?.set(email, otp);
-    console.log(`[dev] sign-in code for ${email}: ${otp}`);
-    return;
-  }
+/**
+ * Sends a plain-text email through Resend.
+ *
+ * @returns false when no email provider is configured (local dev), so the caller can log instead
+ */
+export async function sendEmail(to: string, subject: string, text: string): Promise<boolean> {
+  if (!RESEND_API_KEY) return false;
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { authorization: `Bearer ${RESEND_API_KEY}`, 'content-type': 'application/json' },
-    body: JSON.stringify({
-      from: EMAIL_FROM,
-      to: [email],
-      subject: `${otp} is your Camplist code`,
-      text: `Your Camplist sign-in code is ${otp}.\n\nIt expires in 5 minutes. If you didn't ask for it, you can ignore this email.`,
-    }),
+    body: JSON.stringify({ from: EMAIL_FROM, to: [to], subject, text }),
   });
   if (!res.ok) throw new Error(`Resend refused the email (${res.status}): ${await res.text()}`);
+  return true;
+}
+
+/** Sends the sign-in code, or logs it when no email provider is configured (local dev). */
+async function sendCode(email: string, otp: string) {
+  const sent = await sendEmail(
+    email,
+    `${otp} is your Camplist code`,
+    `Your Camplist sign-in code is ${otp}.\n\nIt expires in 5 minutes. If you didn't ask for it, you can ignore this email.`,
+  );
+  if (!sent) {
+    devCodes?.set(email, otp);
+    console.log(`[dev] sign-in code for ${email}: ${otp}`);
+  }
 }
 
 export const auth = betterAuth({

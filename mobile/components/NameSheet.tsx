@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Button, Input, Sheet } from '../design';
 import { ConfirmButton } from './ConfirmButton';
 
@@ -10,6 +10,7 @@ import { ConfirmButton } from './ConfirmButton';
  *
  * @param initialValue prefilled for a rename, empty for a create
  * @param destructive optional delete affordance, armed-then-fired (see ConfirmButton)
+ * @param children more about the same thing, below the commit (inviting a person, say)
  */
 export function NameSheet({
   visible,
@@ -21,6 +22,7 @@ export function NameSheet({
   onSubmit,
   onClose,
   destructive,
+  children,
 }: {
   visible: boolean;
   title: string;
@@ -31,6 +33,7 @@ export function NameSheet({
   onSubmit: (name: string) => void;
   onClose: () => void;
   destructive?: { label: string; confirmLabel: string; onConfirm: () => void };
+  children?: ReactNode;
 }) {
   const [value, setValue] = useState(initialValue);
 
@@ -70,6 +73,7 @@ export function NameSheet({
           }}
         />
       ) : null}
+      {children}
     </Sheet>
   );
 }

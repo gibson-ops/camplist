@@ -8,9 +8,10 @@
  * - GET  /api/auth/jwks                Better Auth; the keys PowerSync verifies JWTs with.
  * - POST /auth/send-code {email}       emails a six-digit code
  * - POST /auth/verify-code {email, code}   Bearer optional (the guest signing in)
- *        → { token, user: { id, email }, created }
+ *        → { token, user: { id, email }, created }; accepts an open invitation for the email
  * - GET  /auth/token                   Bearer → { token } (a 15-minute JWT for PowerSync)
- * - GET  /me                           Bearer → { id, email, isGuest }
+ * - GET  /me                           Bearer → { id, email, isGuest }; accepts an open invitation
+ * - POST /invitations {personId, email} Bearer, not a guest → { ok } (emails the invitee)
  * - POST /upload { ops }               Bearer → { ok, rejected }
  */
 import { serve } from '@hono/node-server';
@@ -18,6 +19,7 @@ import { Hono, type Context } from 'hono';
 import { cors } from 'hono/cors';
 import { API_URL, auth, devCodes } from './auth.ts';
 import { takeOutcome } from './link.ts';
+import { acceptInvitation, createInvitation, InviteRefused } from './invite.ts';
 import { applyUpload, type CrudOp } from './upload.ts';
 
 type Session = NonNullable<Awaited<ReturnType<typeof auth.api.getSession>>>;
@@ -76,6 +78,8 @@ app.post('/auth/verify-code', async (c) => {
   if (!res.ok || !token || !body.user) {
     return c.json({ error: body.message ?? 'That code did not work' }, 400);
   }
+  // Before answering, so the app's first sync as this account already shows the household.
+  await joinInvitedHousehold(body.user.id, body.user.email);
   return c.json({
     token,
     user: { id: body.user.id, email: body.user.email },
@@ -85,6 +89,18 @@ app.post('/auth/verify-code', async (c) => {
 
 app.get('/auth/token', (c) => forward(c, '/token', { method: 'GET' }));
 
+/**
+ * Accepts any open invitation for this account's address. Never fails the request it rides on:
+ * a sign-in that can't join a household is still a sign-in, and the next launch tries again.
+ */
+async function joinInvitedHousehold(userId: string, email: string) {
+  try {
+    await acceptInvitation(userId, email);
+  } catch (error) {
+    console.error('accepting an invitation failed', userId, error);
+  }
+}
+
 /** Dev only (no email provider): the last code sent to an address, for the integration test. */
 if (devCodes) {
   const codes = devCodes;
@@ -92,7 +108,7 @@ if (devCodes) {
 }
 
 // Everything below needs a signed-in (possibly guest) user.
-for (const path of ['/me', '/upload']) {
+for (const path of ['/me', '/upload', '/invitations']) {
   app.use(path, async (c, next) => {
     const session = await auth.api.getSession({ headers: c.req.raw.headers });
     if (!session) return c.json({ error: 'unauthorized' }, 401);
@@ -101,10 +117,30 @@ for (const path of ['/me', '/upload']) {
   });
 }
 
-app.get('/me', (c) => {
+const isGuest = (user: Session['user']) =>
+  Boolean((user as { isAnonymous?: boolean | null }).isAnonymous);
+
+/** Called by the app on every launch, which is also when an already-signed-in invitee joins. */
+app.get('/me', async (c) => {
   const { user } = c.get('session');
-  const isGuest = Boolean((user as { isAnonymous?: boolean | null }).isAnonymous);
-  return c.json({ id: user.id, email: isGuest ? null : user.email, isGuest });
+  const guest = isGuest(user);
+  if (!guest) await joinInvitedHousehold(user.id, user.email);
+  return c.json({ id: user.id, email: guest ? null : user.email, isGuest: guest });
+});
+
+app.post('/invitations', async (c) => {
+  const { user } = c.get('session');
+  // A guest's household lives on one device until they sign in; sharing it first would strand
+  // the invitee if that sign-in then switches to another account.
+  if (isGuest(user)) return c.json({ error: 'Sign in before inviting anyone.' }, 403);
+  const { personId, email } = await c.req.json<{ personId: string; email: string }>();
+  try {
+    await createInvitation({ userId: user.id, personId, email });
+    return c.json({ ok: true });
+  } catch (error) {
+    if (error instanceof InviteRefused) return c.json({ error: error.message }, 400);
+    throw error;
+  }
 });
 
 app.post('/upload', async (c) => {

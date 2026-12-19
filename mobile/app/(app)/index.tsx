@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'expo-router';
 import { Pressable, View } from 'react-native';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { db, useLive } from '../../lib/db';
 import { peopleQuery, tripsQuery } from '../../lib/queries';
 import * as schema from '../../lib/schema';
@@ -14,6 +14,7 @@ import { SignInSheet } from '../../components/SignInSheet';
 import { addPerson, finishOnboarding, renamePerson } from '../../lib/trips';
 import { tripSummary } from '../../lib/tripMeta';
 import { NameSheet } from '../../components/NameSheet';
+import { InviteField } from '../../components/InviteField';
 import {
   AddRow,
   Avatar,
@@ -47,10 +48,26 @@ export default function TripsScreen() {
   const [showAllLater, setShowAllLater] = useState(false);
 
   const [newPerson, setNewPerson] = useState(false);
-  const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
+  const [editing, setEditing] = useState<{
+    id: string;
+    name: string;
+    profileId?: string | null;
+  } | null>(null);
 
   const tripRows = useLive(householdId ? tripsQuery({ householdId }) : null);
   const peopleRows = useLive(householdId ? peopleQuery(householdId) : null);
+  const inviteRows = useLive(
+    householdId
+      ? db.query.invitations.findMany({
+          where: and(
+            eq(schema.invitations.householdId, householdId),
+            eq(schema.invitations.status, 'pending'),
+          ),
+        })
+      : null,
+  );
+  /** Open invitations' addresses, by the person each one is for. */
+  const invited = new Map((inviteRows.data ?? []).map((i) => [i.personId, i.email]));
   // For the avatar: initials once the account is real, nothing while it isn't.
   const profileRows = useLive(
     profileId
@@ -283,7 +300,17 @@ export default function TripsScreen() {
           <NavRow
             key={person.id}
             title={person.name}
-            onPress={() => setEditing({ id: person.id, name: person.name })}
+            // Someone else with their own account, or on their way to one. You are neither.
+            meta={
+              person.id === personId
+                ? undefined
+                : person.profileId
+                  ? 'Joined'
+                  : invited.has(person.id)
+                    ? 'Invited'
+                    : undefined
+            }
+            onPress={() => setEditing(person)}
           />
         ))}
         <AddRow label="Add someone" onPress={() => setNewPerson(true)} />
@@ -341,12 +368,22 @@ export default function TripsScreen() {
 
       <NameSheet
         visible={Boolean(editing)}
-        title="Rename"
+        // The person, not "Rename": this sheet also invites them.
+        title={editing?.name ?? ''}
         label="Name"
         initialValue={editing?.name ?? ''}
         onSubmit={(name) => editing && renamePerson(editing.id, name)}
         onClose={() => setEditing(null)}
-      />
+      >
+        {/* Nobody to invite in yourself, or in someone who already has an account. */}
+        {editing && editing.id !== personId && !editing.profileId ? (
+          <InviteField
+            person={editing}
+            invitedEmail={invited.get(editing.id) ?? undefined}
+            canInvite={!isGuest}
+          />
+        ) : null}
+      </NameSheet>
     </Screen>
   );
 }

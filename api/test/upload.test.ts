@@ -3,15 +3,24 @@
  * without RESEND_API_KEY so /dev/last-code exists).
  *
  * Covers: guest sign-in, a first-launch upload, refused writes from another user, PowerSync
- * accepting the API's JWT and streaming the rows back, a guest signing in by email code, and
- * merging a guest household into an existing account.
+ * accepting the API's JWT and streaming the rows back, a guest signing in by email code,
+ * merging a guest household into an existing account, and inviting someone into a household.
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, test } from 'node:test';
-import { eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { db, pool } from '../src/db.ts';
-import { householdAccess, lists, profileHouseholds, profiles, trips } from '../src/schema.ts';
+import {
+  householdAccess,
+  householdMembers,
+  invitations,
+  lists,
+  people,
+  profileHouseholds,
+  profiles,
+  trips,
+} from '../src/schema.ts';
 
 const API = process.env.TEST_API_URL ?? 'http://localhost:3001';
 const SYNC = process.env.TEST_SYNC_URL ?? 'http://localhost:5172';
@@ -348,4 +357,90 @@ test('an existing account merges a guest household into its own (mobile/lib/merg
     .from(lists)
     .where(eq(lists.id, listId));
   assert.deepEqual(list, { householdId: home.householdId, ownerId: homePerson });
+});
+
+test('an invited person signs in, joins the household as that person, and keeps their trips', async () => {
+  // The household, with an account and a person who doesn't have one yet.
+  const owner = await guest();
+  const home = await bootstrap(owner.token, owner.userId);
+  const ownerAccount = await signInByEmail(owner.token, `test-${randomUUID()}@example.com`);
+  const brooke = randomUUID();
+  const added = await call('/upload', ownerAccount.token, {
+    ops: [
+      {
+        op: 'PUT',
+        type: 'people',
+        id: brooke,
+        data: {
+          name: 'Brooke',
+          household_id: home.householdId,
+          created_at: '2026-12-19T10:00:00Z',
+        },
+      },
+    ],
+  });
+  assert.deepEqual(added.json.rejected, []);
+
+  // Only a signed-in member of the person's household may invite, and only by a real address.
+  const email = `Test-${randomUUID()}@Example.com`;
+  const stranger = await guest();
+  assert.equal(
+    (await call('/invitations', stranger.token, { personId: brooke, email })).res.status,
+    403,
+  );
+  const bad = await call('/invitations', ownerAccount.token, { personId: brooke, email: 'nope' });
+  assert.equal(bad.res.status, 400);
+  // Inviting again replaces the open invitation rather than adding a second.
+  for (let i = 0; i < 2; i++) {
+    const sent = await call('/invitations', ownerAccount.token, { personId: brooke, email });
+    assert.deepEqual(sent.json, { ok: true });
+  }
+  const sent = await db.select().from(invitations).where(eq(invitations.personId, brooke));
+  assert.deepEqual(sent.map((i) => i.status).sort(), ['pending', 'revoked']);
+
+  // Brooke has been using the app as a guest on her own phone, with a trip of her own.
+  const theirs = await guest();
+  const before = await bootstrap(theirs.token, theirs.userId);
+  const account = await signInByEmail(theirs.token, email.toLowerCase());
+  assert.equal(account.created, true);
+
+  // She is now Brooke in the household, and it is the only one she is a member of.
+  const [person] = await db.select().from(people).where(eq(people.id, brooke));
+  assert.equal(person.profileId, before.profileId);
+  const memberships = await db
+    .select({ householdId: householdMembers.householdId })
+    .from(householdMembers)
+    .where(eq(householdMembers.profileId, before.profileId));
+  assert.deepEqual(memberships, [{ householdId: home.householdId }]);
+  const [profile] = await db.select().from(profiles).where(eq(profiles.id, before.profileId));
+  assert.equal(profile.name, 'Brooke', 'a profile still called "Me" takes the person\'s name');
+  assert.ok(profile.onboardedAt, 'joining a set-up household skips the welcome flow');
+
+  // Her own trip is still hers to bring across: readable, and offered for merging.
+  assert.deepEqual(
+    new Set(await accessOf(account.user.id)),
+    new Set([home.householdId, before.householdId]),
+  );
+  assert.deepEqual(profile.pendingMerge, [
+    { household: before.householdId, person: before.personId },
+  ]);
+  const [accepted] = await db
+    .select({ status: invitations.status })
+    .from(invitations)
+    .where(and(eq(invitations.personId, brooke), eq(invitations.status, 'accepted')));
+  assert.ok(accepted);
+
+  // And the household syncs to her: the owner's trip, and both profiles.
+  const rows = await syncedRows(account.token);
+  const ids = new Set(rows.map((r) => r.object_id));
+  assert.ok(ids.has(home.tripId), "the owner's trip reaches the invitee");
+  assert.ok(ids.has(home.profileId) && ids.has(before.profileId));
+
+  // Signing in again later accepts nothing twice.
+  assert.deepEqual((await call('/me', account.token)).json.isGuest, false);
+  const again = await db
+    .select({ id: householdMembers.id })
+    .from(householdMembers)
+    .where(eq(householdMembers.profileId, before.profileId));
+  assert.equal(again.length, 1);
 });

@@ -36,12 +36,16 @@ All JSON. "Bearer" is the Better Auth session token the app stores.
 | `POST /auth/verify-code`           | `{ email, code }`, Bearer optional          | `{ token, user: { id, email }, created }`, or 400 `{ error }` |
 | `GET /auth/token`                  | Bearer                                      | `{ token }`: a 15-minute JWT for PowerSync                    |
 | `GET /me`                          | Bearer                                      | `{ id, email, isGuest }` (`email` null for a guest)           |
+| `POST /invitations`                | Bearer (not a guest), `{ personId, email }` | `{ ok: true }`, 400 `{ error }`, or 403 for a guest           |
 | `POST /upload`                     | Bearer, `{ ops: [{ op, type, id, data }] }` | `{ ok: true, rejected: [{ id, type, reason }] }`              |
 | `GET /dev/last-code?email=`        | only without `RESEND_API_KEY`               | `{ code }`, for tests                                         |
 
 - `verify-code` with a guest's Bearer token links the guest. `created` is true when the account
   is new (it takes over the guest's profile), false when an existing account now also reaches
   the guest's households and the app should offer the merge.
+- An invitation names a person, not just an address. Signing in with the address (`verify-code`,
+  or `/me` on launch) makes the account that person and joins their household; see
+  `src/invite.ts`.
 - `upload` applies one PowerSync transaction. A refused op is rolled back alone and listed in
   `rejected`; the rest commit. Only a database error answers 5xx, which PowerSync retries.
 - The write rules are at the top of `src/upload.ts`. In short: every row is checked against the

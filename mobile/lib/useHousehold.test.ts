@@ -105,6 +105,26 @@ describe('useHousehold', () => {
     state.status = 'authenticated';
   });
 
+  // Someone who joined by invitation is a person in the new household AND still the person in
+  // the one they came from, until it's merged. "Mine" is the one in the household on screen.
+  it('picks the person in the current household, not one left behind', async () => {
+    state.query = {
+      data: [
+        {
+          id: 'p1',
+          householdMemberships: [{ household: { id: 'family' } }],
+          personas: [
+            { id: 'me-before', householdId: 'own' },
+            { id: 'brooke', householdId: 'family' },
+          ],
+        },
+      ],
+      isLoading: false,
+    };
+    const { result } = await render(() => useHousehold(someone()));
+    expect(result.current.personId).toBe('brooke');
+  });
+
   it('waits for the query before writing anything', async () => {
     state.query = { isLoading: true };
     await render(() => useHousehold(someone()));

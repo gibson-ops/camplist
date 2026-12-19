@@ -136,10 +136,12 @@ export const people = sqliteTable('people', {
 export const invitations = sqliteTable('invitations', {
   id: text('id').primaryKey(),
   email: text('email').notNull(),
-  token: text('token').notNull(),
+  token: text('token'), // unused: an invitation is accepted by signing in with its email
   status: text('status').notNull(), // 'pending' | 'accepted' | 'revoked'
   createdAt: isoDate('created_at').notNull(),
   householdId: text('household_id'),
+  /** The person the invitee becomes when they sign in with this email. */
+  personId: text('person_id'),
 });
 // --- trips & lists --------------------------------------------------------
 /**

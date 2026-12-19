@@ -76,6 +76,9 @@ export function createSession(
       const res = await fetch(`${urls.api}${path}`, {
         ...rest,
         signal: abort.signal,
+        // Bearer tokens only. The phone keeps a cookie jar, and Better Auth refuses (403) a request
+        // that carries a leftover session cookie but no Origin, as a guest sign-in after sign-out did.
+        credentials: 'omit',
         headers: {
           'content-type': 'application/json',
           ...(token ? { authorization: `Bearer ${token}` } : {}),
@@ -84,9 +87,12 @@ export function createSession(
       });
       if (!res.ok) {
         const body = await res.text().catch(() => '');
-        throw Object.assign(new Error(`${path} failed (${res.status}) ${body}`), {
-          status: res.status,
-        });
+        // The API words its `error` for people, so that's the message when there is one.
+        let message = `${path} failed (${res.status}) ${body}`;
+        try {
+          message = (JSON.parse(body) as { error?: string }).error ?? message;
+        } catch {}
+        throw Object.assign(new Error(message), { status: res.status });
       }
       return (await res.json()) as T;
     } finally {
@@ -184,6 +190,7 @@ export function createSession(
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: '{}',
+        credentials: 'omit', // see api()
       });
       // The bearer plugin hands the session token back in this header.
       const token = res.headers.get('set-auth-token');
@@ -263,6 +270,19 @@ export function createSession(
 
     useConnectionStatus(): ConnectionStatus {
       return useSyncExternalStore(subscribeStatus, connectionStatus, connectionStatus);
+    },
+
+    /**
+     * Invites someone to be one of the household's people. The API emails them; they join by
+     * signing in with that address. Needs the network, unlike every write that goes through `db`.
+     */
+    invite(personId: string, email: string) {
+      if (!session) return Promise.reject(new Error('Not signed in'));
+      return api<{ ok: true }>('/invitations', {
+        method: 'POST',
+        token: session.token,
+        body: JSON.stringify({ personId, email: email.trim().toLowerCase() }),
+      });
     },
   };
 }
