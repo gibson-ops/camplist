@@ -41,9 +41,10 @@ const config: ExpoConfig = {
   },
   web: {
     favicon: './assets/favicon.png',
-    // SDK 58 defaults to 'server' output, which needs a server to render each page. The web
-    // build is static files, as it was on SDK 57.
-    output: 'static',
+    // A single-page app whose template is public/index.html, as on SDK 57. Spelled out because
+    // SDK 58 templates default to 'server', and 'static' serves public/index.html as a plain file
+    // at `/`, with no bundle in it.
+    output: 'single',
   },
   // datetimepicker is a native module: adding it here means the next dev build picks it up,
   // and an OTA update alone will NOT (see docs/setup.md).
