@@ -41,12 +41,20 @@ const config: ExpoConfig = {
   },
   web: {
     favicon: './assets/favicon.png',
+    // SDK 58 defaults to 'server' output, which needs a server to render each page. The web
+    // build is static files, as it was on SDK 57.
+    output: 'static',
   },
   // datetimepicker is a native module: adding it here means the next dev build picks it up,
   // and an OTA update alone will NOT (see docs/setup.md).
   plugins: [
     'expo-router',
     '@react-native-community/datetimepicker',
+    // SDK 58 asks for these four as config plugins; `expo install --fix` can't edit a .ts config.
+    'expo-font',
+    'expo-secure-store',
+    'expo-status-bar',
+    'expo-web-browser',
     /**
      * The native launch screen, which did not exist until iOS was first run on a device.
      *

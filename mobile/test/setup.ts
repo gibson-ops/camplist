@@ -20,7 +20,7 @@ jest.mock('expo-font', () => ({
  * on `getMaterialColors is not a function` — the native module isn't there. So the sheet becomes
  * a plain View that renders its children when presented.
  *
- * That is the right amount of mock, because the sheet's BEHAVIOUR is no longer ours to test:
+ * That is the right amount of mock, because the sheet's BEHAVIOR is no longer ours to test:
  * the drag, the dismiss threshold, the scrim and the exits all belong to the platform now. What
  * these suites still care about is what's INSIDE a sheet — which chips appear, when a create
  * affordance shows — and that is exactly what survives here.
@@ -36,5 +36,7 @@ jest.mock('@expo/ui', () => {
       isPresented: boolean;
       children: React.ReactNode;
     }) => (isPresented ? React.createElement(View, { testID: 'bottom-sheet' }, children) : null),
+    // Only bridges React Native content into the native tree, so under Jest it's a pass-through.
+    RNHostView: ({ children }: { children: React.ReactNode }) => children,
   };
 });

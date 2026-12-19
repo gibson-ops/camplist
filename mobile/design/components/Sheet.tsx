@@ -1,5 +1,5 @@
 import { StyleSheet, View, type ViewStyle } from 'react-native';
-import { BottomSheet } from '@expo/ui';
+import { BottomSheet, RNHostView } from '@expo/ui';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../ThemeProvider';
 import { Text } from './Text';
@@ -32,6 +32,12 @@ import { Text } from './Text';
  * a #000 sheet in dark mode, which against this app's #0a0b0c background is 1.05:1 and inverted
  * besides, since a sheet should be lighter than the field it floats over. iOS and Android arrive
  * at properly elevated material on their own, so they use this file unchanged.
+ *
+ * ANDROID HOSTS ITS CONTENT BY HAND, the same lesson as Sheet.ios.tsx. The universal sheet drops
+ * React Native children straight into a Compose `Column`, and React Native content only joins a
+ * Compose tree through `RNHostView`. Without it the content laid out at a third of the sheet's
+ * width. `matchContents={{ vertical: true }}` takes the width from the sheet and the height from
+ * the content. `contentPadding={0}` because the sheet's own 16dp inset doubled ours.
  *
  * No `snapPoints`, so the sheet sizes itself to its content. A fixed detent would make a
  * two-field sheet half a screen tall.
@@ -67,44 +73,46 @@ export function Sheet({
   const insets = useSafeAreaInsets();
 
   return (
-    <BottomSheet isPresented={visible} onDismiss={onClose} showDragIndicator>
-      <View testID="sheet-surface" style={styles.surface}>
-        {/* Above the content rather than inside it, so it stays put when the platform's own
+    <BottomSheet isPresented={visible} onDismiss={onClose} showDragIndicator contentPadding={0}>
+      <RNHostView matchContents={{ vertical: true }}>
+        <View testID="sheet-surface" style={styles.surface}>
+          {/* Above the content rather than inside it, so it stays put when the platform's own
             scroller takes over on a sheet too tall to fit. A title that scrolls away takes with
             it the only thing saying what the sheet is for. */}
-        {title ? (
-          <Text
-            variant="headline"
-            style={{ paddingHorizontal: t.space.lg, paddingTop: t.space.lg }}
-          >
-            {title}
-          </Text>
-        ) : null}
+          {title ? (
+            <Text
+              variant="headline"
+              style={{ paddingHorizontal: t.space.lg, paddingTop: t.space.lg }}
+            >
+              {title}
+            </Text>
+          ) : null}
 
-        <View
-          style={[
-            {
-              paddingHorizontal: t.space.lg,
-              /**
-               * SAFE AREA PLUS A REAL FLOOR, not the safe area alone.
-               *
-               * `insets.bottom` is 0 on plenty of devices, and where it is 0 the last control ended
-               * up flush against the bottom edge of the sheet — a button with nothing under it reads
-               * as cut off, and it is the hardest thing on the sheet to hit accurately.
-               *
-               * `xl` rather than the `lg` used on the sides, because a bottom edge needs more
-               * optical weight than a side to look equal, and this one is also the edge a thumb
-               * arrives at.
-               */
-              paddingBottom: insets.bottom + t.space.xl,
-              gap: t.space.md,
-            },
-            contentStyle,
-          ]}
-        >
-          {children}
+          <View
+            style={[
+              {
+                paddingHorizontal: t.space.lg,
+                /**
+                 * SAFE AREA PLUS A REAL FLOOR, not the safe area alone.
+                 *
+                 * `insets.bottom` is 0 on plenty of devices, and where it is 0 the last control ended
+                 * up flush against the bottom edge of the sheet — a button with nothing under it reads
+                 * as cut off, and it is the hardest thing on the sheet to hit accurately.
+                 *
+                 * `xl` rather than the `lg` used on the sides, because a bottom edge needs more
+                 * optical weight than a side to look equal, and this one is also the edge a thumb
+                 * arrives at.
+                 */
+                paddingBottom: insets.bottom + t.space.xl,
+                gap: t.space.md,
+              },
+              contentStyle,
+            ]}
+          >
+            {children}
+          </View>
         </View>
-      </View>
+      </RNHostView>
     </BottomSheet>
   );
 }

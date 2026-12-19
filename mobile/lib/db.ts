@@ -79,20 +79,20 @@ export function useLive<T>(query: LiveQuery<T> | null) {
 
   useEffect(() => {
     if (!query || !compiled || !key) return;
-    let cancelled = false;
+    let canceled = false;
     let dispose = () => {};
     const run = () =>
       query.execute().then(
-        (data) => !cancelled && setState({ key, synced, data: withoutNulls(data) }),
-        (error: Error) => !cancelled && setState({ key, synced, error }),
+        (data) => !canceled && setState({ key, synced, data: withoutNulls(data) }),
+        (error: Error) => !canceled && setState({ key, synced, error }),
       );
     void run();
     void powersync.resolveTables(compiled.sql, compiled.params).then((tables) => {
-      if (cancelled) return;
+      if (canceled) return;
       dispose = powersync.onChange({ onChange: () => void run() }, { tables, throttleMs: 30 });
     });
     return () => {
-      cancelled = true;
+      canceled = true;
       dispose();
     };
     // `query` is rebuilt every render; `key` is what identifies it.

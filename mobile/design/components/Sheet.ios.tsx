@@ -39,8 +39,8 @@ import { Text } from './Text';
  * against upstream and delete when the fix lands. See the filed issue in ROADMAP.md.
  *
  * WEB IS FORKED SEPARATELY — see Sheet.web.tsx, for an unrelated reason (a hardcoded #000 surface
- * in dark mode). Android still uses Sheet.tsx and the universal wrapper, which is correct there:
- * these are iOS defects.
+ * in dark mode). Android uses Sheet.tsx and the universal wrapper, with its content wrapped in
+ * `RNHostView` there too: the universal sheet skips that step on Android as well (58.2.0).
  */
 export function Sheet({
   visible,

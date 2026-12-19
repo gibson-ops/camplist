@@ -314,8 +314,9 @@ Distinct from the backlog above: these are loose ends rather than features.
   SwiftUI sheet, which needed `RNHostView` before anything in it was tappable. The StateBox timing
   and the haptics were confirmed on the iPhone on 2026-11-09.
 - **`Sheet.ios.tsx` wraps its content in `RNHostView` by hand,** because the universal
-  `BottomSheet` in `@expo/ui` doesn't, as of 58.0.27. The bug isn't filed upstream yet. The draft
-  is `docs/upstream/expo-ui-bottomsheet-rnhostview-issue.md`, and it needs a human GitHub account.
+  `BottomSheet` in `@expo/ui` doesn't, as of 58.2.0. Android has the same gap, so `Sheet.tsx`
+  wraps its content too. The bug isn't filed upstream yet. The draft is
+  `docs/upstream/expo-ui-bottomsheet-rnhostview-issue.md`, and it needs a human GitHub account.
 - **`sheet-known-good` tags the last verified sheet state.** If the sheet regresses, diff against
   that tag before theorizing — it took a dozen attempts to reach.
 - **iOS viewport numbers are not internally consistent.** Three readings gave `offsetTop + vv` as
