@@ -13,18 +13,13 @@
  *   npm run loop -- --household <id>
  *   npm run loop -- --household <id> --json
  *
- * Exit codes: 0 fine · 1 bad usage or missing config · 2 nothing matched
+ * Reads Postgres at DATABASE_URL (default: the local docker compose database).
+ *
+ * Exit codes: 0 fine · 1 bad usage or a database error · 2 nothing matched
  */
-import { init } from '@instantdb/admin';
+import { pool } from '../api/src/db.ts';
+import { runQuery } from '../api/src/query.ts';
 import { replayAll, totals } from '../mobile/lib/loopMetrics';
-
-const APP_ID = process.env.EXPO_PUBLIC_INSTANT_APP_ID ?? '6eaf2c74-0277-43e6-a105-c642e76778a8';
-const ADMIN_TOKEN = process.env.INSTANTDB_ADMIN_TOKEN;
-
-if (!ADMIN_TOKEN) {
-  console.error('Set INSTANTDB_ADMIN_TOKEN (infisical-agent run --env=dev -- ...).');
-  process.exit(1);
-}
 
 const argv = process.argv.slice(2);
 const flag = (name: string) => {
@@ -32,8 +27,6 @@ const flag = (name: string) => {
   return at === -1 ? undefined : (argv[at + 1] ?? '');
 };
 const has = (name: string) => argv.includes(`--${name}`);
-
-const db = init({ appId: APP_ID, adminToken: ADMIN_TOKEN });
 
 /**
  * Everything a replay needs, and nothing else.
@@ -46,44 +39,15 @@ const TRIP_SHAPE = {
   lists: { owner: {}, items: { group: {}, children: {} } },
 } as const;
 
-/**
- * THE ADMIN SDK HANDS BACK EVERY LINK AS AN ARRAY, including the one-to-one ones the app reads as
- * a single object. `group` is `[]` on a normal item and `[{…}]` on a kit — and `[]` is TRUTHY, so
- * every `if (item.group)` in `lib/` flips the wrong way when the same code is fed admin data.
- *
- * That is not cosmetic. `itemsOf` skips kit rows with exactly that test, so unnormalized this
- * harness silently ran with HISTORY ENTIRELY DISABLED and reported seeds-only numbers as though
- * they were the real thing — a measuring instrument confidently off by the whole of what it
- * measures. It was caught only because the CLI disagreed with the screen.
- *
- * Normalized HERE rather than by loosening `lib/`, because the app is not wrong: the React SDK
- * really does return an object. The mismatch belongs to the SDK boundary, so the adapter lives at
- * the boundary.
- */
-const one = <T>(link: T | T[] | null | undefined): T | null =>
-  Array.isArray(link) ? (link[0] ?? null) : (link ?? null);
-
-/* eslint-disable @typescript-eslint/no-explicit-any */
-const normalizeTrip = (trip: any) => ({
-  ...trip,
-  lists: (trip.lists ?? []).map((list: any) => ({
-    ...list,
-    owner: one(list.owner),
-    items: (list.items ?? []).map((item: any) => ({ ...item, group: one(item.group) })),
-  })),
-});
-
-const normalizeReflection = (r: any) => ({ ...r, trip: one(r.trip), item: one(r.item) });
-
 async function listHouseholds() {
-  const { households } = await db.query({ households: { trips: {}, people: {} } });
+  const { households } = await runQuery(pool, { households: { trips: {}, people: {} } });
 
   const rows = (households ?? [])
-    .map((h: { id: string; name?: string; trips?: unknown[]; people?: unknown[] }) => ({
-      id: h.id,
-      name: h.name ?? '(unnamed)',
-      trips: (h.trips ?? []).length,
-      people: (h.people ?? []).length,
+    .map((h: { id?: unknown; name?: unknown; trips?: unknown; people?: unknown }) => ({
+      id: String(h.id),
+      name: String(h.name ?? '(unnamed)'),
+      trips: (h.trips as unknown[]).length,
+      people: (h.people as unknown[]).length,
     }))
     .filter((h) => h.trips > 0)
     .sort((a, b) => b.trips - a.trips);
@@ -99,19 +63,20 @@ async function listHouseholds() {
 }
 
 async function replayHousehold(householdId: string) {
-  const { trips, reflections } = await db.query({
+  const { trips, reflections } = await runQuery(pool, {
     trips: { $: { where: { householdId } }, ...TRIP_SHAPE },
     reflections: { $: { where: { householdId } }, trip: {}, item: {} },
   });
 
   if (!trips?.length) {
     console.error(`No trips for household ${householdId}.`);
-    process.exit(2);
+    process.exitCode = 2;
+    return;
   }
 
   const replays = replayAll({
-    trips: trips.map(normalizeTrip) as never,
-    reflections: (reflections ?? []).map(normalizeReflection) as never,
+    trips: trips as never,
+    reflections: reflections as never,
   });
   const all = totals(replays);
 
@@ -151,13 +116,16 @@ async function main() {
   if (has('list') || !household) {
     if (!household && !has('list')) console.error('Pick one with --household <id>. Households:\n');
     await listHouseholds();
-    process.exit(has('list') ? 0 : 1);
+    process.exitCode = has('list') ? 0 : 1;
+    return;
   }
 
   await replayHousehold(household);
 }
 
-main().catch((err) => {
-  console.error(String(err?.message ?? err));
-  process.exit(1);
-});
+main()
+  .catch((err) => {
+    console.error(String(err?.message ?? err));
+    process.exitCode = 1;
+  })
+  .finally(() => pool.end());

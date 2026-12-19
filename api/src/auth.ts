@@ -1,0 +1,78 @@
+/**
+ * Better Auth for Camp List.
+ *
+ * - anonymous: a guest account on first launch, so data syncs before anyone signs in
+ *   (the promise InstantDB's signInAsGuest made).
+ * - emailOTP: signing in is a six-digit code by email, as it was on Instant.
+ * - bearer: the app keeps the session token itself; React Native has no cookie jar.
+ * - jwt: short-lived JWTs for the PowerSync service, verified against /api/auth/jwks.
+ */
+import { betterAuth } from 'better-auth';
+import { anonymous, bearer, emailOTP, jwt } from 'better-auth/plugins';
+import { pool } from './db.js';
+import { carryOverGuest } from './link.js';
+
+export const API_URL = process.env.API_URL ?? 'https://cl-api-powersync.argo.gibsonops.com';
+export const SYNC_URL = process.env.SYNC_URL ?? 'https://cl-sync-powersync.argo.gibsonops.com';
+const IS_PRODUCTION = process.env.NODE_ENV === 'production';
+
+const RESEND_API_KEY = process.env.RESEND_API_KEY;
+const EMAIL_FROM = process.env.EMAIL_FROM ?? 'Camp List <camplist@mail.gibson.run>';
+
+if (IS_PRODUCTION && (!process.env.BETTER_AUTH_SECRET || !RESEND_API_KEY)) {
+  throw new Error('BETTER_AUTH_SECRET and RESEND_API_KEY are required in production.');
+}
+
+/**
+ * The last code sent to each address, kept ONLY when there is no email provider (local dev).
+ * The integration test reads it through `GET /dev/last-code`, which exists only in that mode.
+ */
+export const devCodes = RESEND_API_KEY ? undefined : new Map<string, string>();
+
+/** Sends the sign-in code, or logs it when no email provider is configured (local dev). */
+async function sendCode(email: string, otp: string) {
+  if (!RESEND_API_KEY) {
+    devCodes?.set(email, otp);
+    console.log(`[dev] sign-in code for ${email}: ${otp}`);
+    return;
+  }
+  const res = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: { authorization: `Bearer ${RESEND_API_KEY}`, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      from: EMAIL_FROM,
+      to: [email],
+      subject: `${otp} is your Camp List code`,
+      text: `Your Camp List sign-in code is ${otp}.\n\nIt expires in 5 minutes. If you didn't ask for it, you can ignore this email.`,
+    }),
+  });
+  if (!res.ok) throw new Error(`Resend refused the email (${res.status}): ${await res.text()}`);
+}
+
+export const auth = betterAuth({
+  baseURL: API_URL,
+  // Dev-only fallback; production refuses to start without a real secret (above).
+  secret: process.env.BETTER_AUTH_SECRET ?? 'camplist-dev-secret-not-for-production',
+  database: pool,
+  plugins: [
+    anonymous({
+      // Signing in from a guest session: decide whether the guest's data comes along.
+      onLinkAccount: ({ anonymousUser, newUser }) =>
+        carryOverGuest(anonymousUser.user.id, newUser.user.id),
+    }),
+    emailOTP({
+      sendVerificationOTP: ({ email, otp }) => sendCode(email, otp),
+      expiresIn: 300,
+    }),
+    bearer(),
+    jwt({
+      jwt: {
+        issuer: API_URL,
+        // PowerSync accepts only tokens whose audience is in its client_auth.audience list.
+        audience: SYNC_URL,
+        // PowerSync refuses JWTs older than 60 minutes; the client fetches a fresh one on reconnect.
+        expirationTime: '15m',
+      },
+    }),
+  ],
+});

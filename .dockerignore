@@ -1,0 +1,5 @@
+# Docker builds (api/Dockerfile) use the repo root as context. Send only what they copy.
+**/node_modules
+mobile
+docs
+.git

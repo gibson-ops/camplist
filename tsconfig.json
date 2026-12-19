@@ -9,8 +9,9 @@
     "esModuleInterop": true,
     "skipLibCheck": true,
     "noEmit": true,
-    "resolveJsonModule": true
+    "resolveJsonModule": true,
+    "allowImportingTsExtensions": true
   },
-  "include": ["instant.schema.ts", "instant.perms.ts", "scripts/**/*.ts"],
+  "include": ["schema.ts", "schemaDsl.ts", "scripts/**/*.ts"],
   "exclude": ["node_modules", "mobile"]
 }

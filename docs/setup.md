@@ -1,60 +1,66 @@
 # Camp List — setup
 
-One account backs this app: **InstantDB** (data, sync, auth, permissions). There is no
-separate auth provider, and no dashboard step before you can run it.
-
-## What already exists
-
-| Thing             | Value                                                                                                                 |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------- |
-| InstantDB dev app | `camplist-dev` — appId `6eaf2c74-0277-43e6-a105-c642e76778a8`                                                         |
-| Instant account   | `jared@gibsonops.com` (Gibson Ops-wide; CLI token is in the **crossline** Infisical project as `INSTANTDB_CLI_TOKEN`) |
-| Schema + perms    | Pushed to `camplist-dev` from `instant.schema.ts` / `instant.perms.ts`                                                |
+The backend is Postgres + PowerSync + a small API, all runnable on finn. Backend details
+(endpoints, env vars, Railway + Neon) are in [api/README.md](../api/README.md).
 
 ## Running it
 
 ```bash
 export PATH="$HOME/.nvm/versions/node/v22.22.2/bin:$PATH"   # only this node has working npm
-cd ~/code/gibson-ops/_worktrees/camplist/rebuild-expo
 npm install
-cp mobile/.env.example mobile/.env    # then set EXPO_PUBLIC_INSTANT_APP_ID
+docker compose up -d                                       # Postgres + PowerSync
+(cd api && npm install && npm run migrate)
+(cd api && argo run cl-api-powersync -- ./node_modules/.bin/tsx watch src/index.ts)
 npm run mobile
 ```
 
-No sign-in is required. On first launch the app creates an InstantDB **guest session**
-silently and bootstraps a household, so it's usable immediately and still syncs to the cloud.
+Unset, `EXPO_PUBLIC_API_URL` and `EXPO_PUBLIC_SYNC_URL` point the app at that local stack
+(`cl-api-powersync` and `cl-sync-powersync` on argo). Copy `mobile/.env.example` to
+`mobile/.env` to point a build elsewhere.
+
+No sign-in is required. On first launch the app signs in as a guest and creates a household,
+so it's usable immediately and still syncs.
 
 ## Auth model
 
 Camp List is login-free to start:
 
-1. First launch calls `db.auth.signInAsGuest()`. The guest is a real auth identity, so the
-   CEL rules in `instant.perms.ts` apply normally.
-2. The guest bootstraps its own profile, household, and first person client-side. This is
-   why the permission rules allow self-service creation (see the KNOWN GAP note in
-   `instant.perms.ts`).
-3. Conversion happens **at the sharing moment**, not on a wall. When they sign in with a new
-   email, Instant keeps the same user id and all guest-created data carries over with no
-   migration.
-4. If that email already belongs to an account, the old identity survives as a linked guest.
-   The household rules also check `$user.linkedGuestUsers.profile.households.id` so merged
-   users keep seeing what they made before signing up.
+1. First launch signs in anonymously (Better Auth's anonymous plugin). The guest is a real
+   user, so the API's upload checks and PowerSync's sync streams apply normally.
+2. The guest creates its own profile and household. The upload endpoint allows linking your
+   own profile to a household nobody can reach yet, which is exactly that first launch.
+3. Conversion happens **at the sharing moment**, not on a wall. Signing in with a new email
+   moves the guest's profile to the new account, and everything carries over.
+4. If that email already belongs to an account, the account gains access to the guest's
+   household and the app offers to merge it (`mobile/lib/merge.ts`).
 
-**Caveat worth knowing:** a guest session token lives in device-local storage. If the device
-is lost or app data is cleared before they sign up, that data is gone. That's the argument
-for prompting at the sharing moment rather than never.
+**Caveat worth knowing:** a guest's session token lives on the device. If the device is lost
+or app data is cleared before they sign up, that data is gone. That's the argument for
+prompting at the sharing moment rather than never.
 
-## Pushing schema changes
+## Changing the schema
+
+Edit `schema.ts`, then:
 
 ```bash
-TOKEN=$(cd ~/code/crossline && infisical-agent secrets get INSTANTDB_CLI_TOKEN --env=dev --plain)
-npx instant-cli push all -a 6eaf2c74-0277-43e6-a105-c642e76778a8 -t "$TOKEN"
+cd api
+npm run sync-config   # regenerates powersync/sync-config.yaml; restart PowerSync to load it
+npm run migrate       # adds tables and columns (never drops); idempotent
 ```
 
-`infisical-agent` resolves projects by working directory and returns an **empty string**
-rather than erroring when it can't. If a CLI call fails with
-`Malformed parameter: ["headers" "authorization"]`, the token came back empty; that's why the
-command above `cd`s into a repo that has a project mapping.
+The phone's SQLite schema, the server's tables, the sync rules and the upload whitelist all
+derive from `schema.ts`, so there is no second place to edit. Dropping or renaming a column
+needs a hand-written step.
+
+## Operator scripts
+
+```bash
+npm run loop -- --list [--json]                  # households with trips
+npm run loop -- --household <id> [--json]        # replay the learning loop
+npm run prune -- --keep <id>,<id> [--apply]      # delete every other household (dry run by default)
+```
+
+Both read `DATABASE_URL` (default: the local stack).
 
 ## iOS: why Expo Go does NOT work, and the development-build path
 
@@ -159,13 +165,6 @@ Gotchas that each cost real time:
   redbox, app silently returns to the Expo Go home screen). Use `swangle_indirect`.
 - Restarting the emulator drops `adb reverse`, and the app then fails with
   `java.io.IOException: Failed to download remote update`. Re-run the reverse command.
-
-## Web
-
-`mobile/lib/db.ts` has a `db.web.ts` sibling that Metro selects automatically for web,
-because Instant ships separate packages per platform (`@instantdb/react-native` vs
-`@instantdb/react`). Nothing else in the app imports an Instant SDK directly, which keeps
-first-class web a one-file swap rather than a migration. See the note at the top of `db.ts`.
 
 ## iOS builds need Xcode 26.4 or newer
 
