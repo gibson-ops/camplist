@@ -73,6 +73,7 @@ The timestamp form is what sync config edition 3 sends; the test in `test/upload
 | `EMAIL_FROM`         | no                     | `Camp List <camplist@mail.gibson.run>`                        |
 | `API_URL`            | yes                    | `https://cl-api-powersync.argo.gibsonops.com` (JWT issuer)    |
 | `SYNC_URL`           | yes                    | `https://cl-sync-powersync.argo.gibsonops.com` (JWT audience) |
+| `WEB_ORIGINS`        | for a web build        | `https://cl-metro-powersync.argo.gibsonops.com` (comma list)  |
 | `PORT`               | set by Railway         | `3001`                                                        |
 | `NODE_ENV`           | `production`           |                                                               |
 

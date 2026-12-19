@@ -15,12 +15,21 @@
  */
 import { serve } from '@hono/node-server';
 import { Hono, type Context } from 'hono';
+import { cors } from 'hono/cors';
 import { API_URL, auth, devCodes } from './auth.ts';
 import { takeOutcome } from './link.ts';
 import { applyUpload, type CrudOp } from './upload.ts';
 
 type Session = NonNullable<Awaited<ReturnType<typeof auth.api.getSession>>>;
 const app = new Hono<{ Variables: { session: Session } }>();
+
+// The web build calls from its own origin. Any origin is safe here: auth is a Bearer token the
+// page holds, never a cookie, so a foreign page can't act as anyone. `set-auth-token` carries
+// the token back from sign-in.
+app.use(
+  '*',
+  cors({ allowHeaders: ['authorization', 'content-type'], exposeHeaders: ['set-auth-token'] }),
+);
 
 app.get('/health', (c) => c.json({ ok: true }));
 app.on(['GET', 'POST'], '/api/auth/*', (c) => auth.handler(c.req.raw));

@@ -53,6 +53,11 @@ async function sendCode(email: string, otp: string) {
 
 export const auth = betterAuth({
   baseURL: API_URL,
+  // Browsers that may sign in directly (the web build's guest sign-in). Better Auth refuses a
+  // browser request from any other origin. Comma-separated; dev defaults to the local web build.
+  trustedOrigins: (
+    process.env.WEB_ORIGINS ?? 'https://cl-metro-powersync.argo.gibsonops.com'
+  ).split(','),
   // Dev-only fallback; production refuses to start without a real secret (above).
   secret: process.env.BETTER_AUTH_SECRET ?? 'camplist-dev-secret-not-for-production',
   database: drizzleAdapter(db, { provider: 'pg', schema }),
