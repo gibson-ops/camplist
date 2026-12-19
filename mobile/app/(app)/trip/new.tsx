@@ -245,9 +245,12 @@ export default function NewTripScreen() {
         visible={signingIn}
         guest={isGuest && householdId ? { household: householdId, person: personId } : undefined}
         onClose={() => setSigningIn(false)}
-        onSignedIn={() => {
+        onSignedIn={({ stranded }) => {
           setSigningIn(false);
-          leave();
+          // Signing in to an existing account leaves this trip in the guest's household, so its
+          // screen would mix two households. "Keep my trips" was the ask: go straight to moving it.
+          if (stranded) router.replace(`/(app)/merge/${stranded.household}`);
+          else leave();
         }}
       />
     </Screen>
