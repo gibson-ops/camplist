@@ -16,6 +16,9 @@ const config: ExpoConfig = {
   ios: {
     supportsTablet: true,
     bundleIdentifier: IS_PROD ? 'com.gibsonops.camplist' : 'com.gibsonops.camplist.dev',
+    // Only the system's HTTPS, which Apple exempts. Declared here so TestFlight uploads don't
+    // wait at "Missing Compliance" for someone to answer the export question by hand.
+    config: { usesNonExemptEncryption: false },
     // iOS 18 renders three appearances. Light and dark are separate drawings, not
     // recolors: Survey Amber measures 1.53:1 on paper, so the light icon drops the
     // amber contour and spends its amber only on the packed control, which is a
