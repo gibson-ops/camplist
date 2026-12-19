@@ -8,8 +8,8 @@ import { nextRange, rangeProblem } from '../lib/tripDates';
  * The web build's date fields. Metro swaps this in for DateRangeField.tsx, the same way it
  * swaps db.web.ts for db.ts.
  *
- * `@react-native-community/datetimepicker` is a native module with no working web
- * implementation — on web the picker never opened at all. The browser already has the right
+ * Expo UI's date picker is native only: its web build renders nothing, so the picker would
+ * never open. The browser already has the right
  * control: `<input type="date">` renders the platform's own date UI, including the good one on
  * mobile Safari. Reaching for a DOM element here is the point of the file, not a shortcut.
  *

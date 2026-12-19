@@ -46,11 +46,10 @@ const config: ExpoConfig = {
     // at `/`, with no bundle in it.
     output: 'single',
   },
-  // datetimepicker is a native module: adding it here means the next dev build picks it up,
-  // and an OTA update alone will NOT (see docs/setup.md).
+  // Native modules change the binary: a plugin added here reaches devices with the next dev
+  // build, and an OTA update alone will NOT (see docs/setup.md).
   plugins: [
     'expo-router',
-    '@react-native-community/datetimepicker',
     // SDK 58 asks for these four as config plugins; `expo install --fix` can't edit a .ts config.
     'expo-font',
     'expo-secure-store',

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
-import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
+import DateTimePicker from '@expo/ui/community/datetime-picker';
 import { X } from 'lucide-react-native';
 import { Button, Text, icon, useTheme } from '../design';
 import { formatDateRange } from '../lib/tripMeta';
@@ -32,8 +32,12 @@ export function DateRangeField({
   onChange: (next: { departAt: Date | null; returnAt: Date | null }) => void;
 }) {
   const t = useTheme();
-  // iOS keeps a picker mounted in the layout; Android opens its own dialog and needs no state.
-  const [openOnIOS, setOpenOnIOS] = useState<Which | null>(null);
+  /**
+   * Which date's picker is showing. Expo UI's pickers are components rather than imperative
+   * calls: iOS lays a calendar out under the fields, and Android's Material dialog is open for
+   * exactly as long as it's mounted.
+   */
+  const [openFor, setOpenFor] = useState<Which | null>(null);
   /**
    * What the open iOS picker is currently showing.
    *
@@ -61,19 +65,7 @@ export function DateRangeField({
     const initial = current ?? (which === 'return' ? (departAt ?? new Date()) : new Date());
 
     setPending(initial);
-
-    if (Platform.OS === 'android') {
-      DateTimePickerAndroid.open({
-        value: initial,
-        mode: 'date',
-        minimumDate: which === 'return' ? departAt : undefined,
-        onChange: (event, picked) => {
-          if (event.type === 'set' && picked) commit(which, picked);
-        },
-      });
-      return;
-    }
-    setOpenOnIOS(which);
+    setOpenFor(which);
   }
 
   function clear(which: Which) {
@@ -99,18 +91,32 @@ export function DateRangeField({
         />
       </View>
 
-      {openOnIOS ? (
+      {/* Android: the dialog has its own OK and Cancel, so it commits and closes by itself. */}
+      {openFor && Platform.OS === 'android' ? (
+        <DateTimePicker
+          value={pending ?? new Date()}
+          mode="date"
+          minimumDate={openFor === 'return' ? departAt : undefined}
+          themeVariant={t.scheme}
+          accentColor={t.color.signal}
+          onValueChange={(_event, picked) => {
+            setOpenFor(null);
+            commit(openFor, picked);
+          }}
+          onDismiss={() => setOpenFor(null)}
+        />
+      ) : null}
+
+      {openFor && Platform.OS !== 'android' ? (
         <View style={{ gap: t.space.sm }}>
           <DateTimePicker
             value={pending ?? new Date()}
             mode="date"
             display="inline"
-            minimumDate={openOnIOS === 'return' ? departAt : undefined}
+            minimumDate={openFor === 'return' ? departAt : undefined}
             themeVariant={t.scheme}
             accentColor={t.color.signal}
-            onChange={(_event, picked) => {
-              if (picked) setPending(picked);
-            }}
+            onValueChange={(_event, picked) => setPending(picked)}
           />
           {/* The only way to commit, and the only way to close. An inline picker has no chrome of
               its own, so without this a sheet that opened on today had no exit that did not also
@@ -118,9 +124,9 @@ export function DateRangeField({
           <Button
             label="Done"
             onPress={() => {
-              const which = openOnIOS;
+              const which = openFor;
               const day = pending;
-              setOpenOnIOS(null);
+              setOpenFor(null);
               if (which && day) commit(which, day);
             }}
             full
