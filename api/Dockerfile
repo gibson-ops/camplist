@@ -2,7 +2,7 @@
 #   docker build -f api/Dockerfile .
 # Railway: set the service's Dockerfile path to api/Dockerfile, root directory to the repo root,
 # and the pre-deploy command to `npm run migrate`.
-FROM node:22-slim
+FROM node:26-slim
 WORKDIR /app
 COPY api/package.json api/package-lock.json api/
 # --ignore-scripts: no runtime dependency needs one, and a dev tool's esbuild check fails here.

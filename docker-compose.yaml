@@ -4,7 +4,7 @@ name: camplist-sync
 
 services:
   postgres:
-    image: postgres:17
+    image: postgres:18
     restart: unless-stopped
     environment:
       POSTGRES_USER: postgres
@@ -14,7 +14,9 @@ services:
     ports:
       - '5440:5432'
     volumes:
-      - pg_data:/var/lib/postgresql/data
+      # 18+ keeps its data in a versioned subdirectory (/var/lib/postgresql/18/docker), so the
+      # volume goes on the parent, not on .../data.
+      - pg_data:/var/lib/postgresql
       - ./powersync/dev-db:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U postgres -d camplist']

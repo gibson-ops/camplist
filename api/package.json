@@ -13,18 +13,18 @@
   },
   "dependencies": {
     "@better-auth/drizzle-adapter": "1.7.31",
-    "@hono/node-server": "2.1.6",
+    "@hono/node-server": "2.1.13",
     "@neondatabase/serverless": "1.2.2",
     "better-auth": "1.7.31",
     "drizzle-orm": "0.45.4",
-    "hono": "4.13.17",
+    "hono": "5.0.3",
     "pg": "8.23.1",
-    "tsx": "^4.23.1"
+    "tsx": "^4.23.16"
   },
   "devDependencies": {
-    "@types/node": "^26.1.1",
+    "@types/node": "^26.6.12",
     "@types/pg": "^8",
     "drizzle-kit": "0.31.11",
-    "typescript": "~6.0.3"
+    "typescript": "~7.1.2"
   }
 }

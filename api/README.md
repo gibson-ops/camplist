@@ -4,7 +4,7 @@ Two services sit behind the app:
 
 | Service       | What it does                                                          | Code                       |
 | ------------- | --------------------------------------------------------------------- | -------------------------- |
-| **API**       | Sign-in (Better Auth), JWTs for PowerSync, and the checked write path | `api/` (Hono, Node 22)     |
+| **API**       | Sign-in (Better Auth), JWTs for PowerSync, and the checked write path | `api/` (Hono, Node 26)     |
 | **PowerSync** | Streams each user's rows from Postgres into SQLite on their phone     | `powersync/` (stock image) |
 
 Reads never touch the API: they come from SQLite on the phone, which PowerSync keeps current.
@@ -109,8 +109,9 @@ Deploy: Dockerfile `api/Dockerfile`, build context the repo root, pre-deploy com
 sleep, and it keeps Neon's compute awake too. Budget for both running all the time.
 Dockerfile `powersync/Dockerfile`, build context `powersync/`.
 
-Neon setup: enable **logical replication** (project settings), then create the `powersync`
-storage database alongside the app database. The migrations create the publication.
+Neon setup: create the project on **Postgres 18** (Neon's default, and what the local stack runs),
+enable **logical replication** (project settings), then create the `powersync` storage database
+alongside the app database. The migrations create the publication.
 
 One caveat, not yet measured: PowerSync fetches `PS_JWKS_URI` to verify tokens and caches the
 keys. Each refetch is an inbound request that wakes a sleeping API (a cold start, not a
@@ -120,7 +121,7 @@ keep-alive). If that shows up in the bill, paste the JWKS into `service.yaml` as
 
 | Piece                             | Where                                                          |
 | --------------------------------- | -------------------------------------------------------------- |
-| Postgres 17 (`wal_level=logical`) | `localhost:5440`, database `camplist`, user `postgres` / `dev` |
+| Postgres 18 (`wal_level=logical`) | `localhost:5440`, database `camplist`, user `postgres` / `dev` |
 | PowerSync 1.31.1                  | `https://cl-sync-powersync.argo.gibsonops.com` (`:5172`)       |
 | API                               | `https://cl-api-powersync.argo.gibsonops.com` (`:3001`)        |
 
