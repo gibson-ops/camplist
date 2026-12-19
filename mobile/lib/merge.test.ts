@@ -59,11 +59,6 @@ describe('planMerge', () => {
     );
   });
 
-  it('re-links the rows that carry a real household link, not just the stamp', () => {
-    const entities = plan()?.relink.map((group) => group.entity);
-    expect(new Set(entities)).toEqual(new Set(['people', 'trips', 'itemGroups']));
-  });
-
   /**
    * The guest's own person is the same human as the signed-in user's. Copying it would put "Me"
    * on the household twice with the trips split between them.

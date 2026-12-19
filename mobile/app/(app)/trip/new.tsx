@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { useRouter } from 'expo-router';
 import { ActivityIndicator, View } from 'react-native';
-import { db } from '../../../lib/db';
+import { useLive } from '../../../lib/db';
+import { peopleQuery, reflectionsQuery, tripsQuery } from '../../../lib/queries';
 import { useHousehold, useSession } from '../../../lib/useSession';
 import { addSuggestedItems, createTrip } from '../../../lib/trips';
 import { SUGGESTION_BUDGET, dismissedNames } from '../../../lib/itemSeeds';
@@ -43,23 +44,13 @@ export default function NewTripScreen() {
   const [firstTrip, setFirstTrip] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
 
-  const { data } = db.useQuery(
-    householdId
-      ? {
-          // Every trip, not just this one: the suggestions are drawn from what past trips of the
-          // same shape actually packed, so their lists are the point of the query.
-          trips: {
-            $: { where: { householdId } },
-            attendees: {},
-            lists: { owner: {}, items: { children: {}, group: {} } },
-          },
-          people: { $: { where: { householdId } } },
-          // Every kind, not just dismissals: a post-trip note is scoped by the SHAPE of the
-          // trip it came from, so which one it belongs to is decided by the matcher, not here.
-          reflections: { $: { where: { householdId } }, trip: {}, item: {} },
-        }
-      : null,
-  );
+  // Every trip, not just this one: the suggestions are drawn from what past trips of the same
+  // shape actually packed, so their lists are the point of the query.
+  const data = {
+    trips: useLive(householdId ? tripsQuery({ householdId }) : null).data,
+    people: useLive(householdId ? peopleQuery(householdId) : null).data,
+    reflections: useLive(householdId ? reflectionsQuery(householdId) : null).data,
+  };
 
   const people = useMemo(
     () => [...(data?.people ?? [])].sort((a, b) => +new Date(a.createdAt) - +new Date(b.createdAt)),

@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ActivityIndicator, View } from 'react-native';
-import { db } from '../../../../lib/db';
+import { useLive } from '../../../../lib/db';
+import { tripsQuery } from '../../../../lib/queries';
 import { useHousehold, useSession } from '../../../../lib/useSession';
 import { recordReflections } from '../../../../lib/trips';
 import { needsAnswer } from '../../../../lib/reflections';
@@ -45,13 +46,9 @@ export default function ReflectScreen() {
   const [wished, setWished] = useState<string[]>([]);
   const [typing, setTyping] = useState('');
 
-  const { data, isLoading } = db.useQuery(
-    tripId && householdId
-      ? { trips: { $: { where: { id: tripId } }, lists: { items: { group: {} } } } }
-      : null,
-  );
+  const { data, isLoading } = useLive(tripId && householdId ? tripsQuery({ id: tripId }) : null);
 
-  const trip = data?.trips?.[0];
+  const trip = data?.[0];
   const unanswered = useMemo(() => needsAnswer(trip?.lists ?? []), [trip?.lists]);
 
   const labelFor = (kind: string) => ANSWERS.find((a) => a.kind === kind)?.label;

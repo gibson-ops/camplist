@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { View } from 'react-native';
-import { db } from '../../lib/db';
+import { useLive } from '../../lib/db';
+import { reflectionsQuery, tripsQuery } from '../../lib/queries';
 import { useHousehold, useSession } from '../../lib/useSession';
 import { replayAll, totals } from '../../lib/loopMetrics';
 import { BackLink, Screen, SectionHeader, Text, useTheme } from '../../design';
@@ -22,22 +23,13 @@ export default function LoopScreen() {
   const { user } = useSession();
   const { householdId } = useHousehold(user?.id);
 
-  const { data, isLoading } = db.useQuery(
-    householdId
-      ? {
-          trips: {
-            $: { where: { householdId } },
-            attendees: {},
-            lists: { owner: {}, items: { group: {} } },
-          },
-          reflections: { $: { where: { householdId } }, trip: {}, item: {} },
-        }
-      : null,
-  );
+  const trips = useLive(householdId ? tripsQuery({ householdId }) : null);
+  const reflections = useLive(householdId ? reflectionsQuery(householdId) : null);
+  const isLoading = trips.isLoading || reflections.isLoading;
 
   const replays = useMemo(
-    () => replayAll({ trips: data?.trips ?? [], reflections: data?.reflections ?? [] }),
-    [data?.trips, data?.reflections],
+    () => replayAll({ trips: trips.data ?? [], reflections: reflections.data ?? [] }),
+    [trips.data, reflections.data],
   );
   const all = totals(replays);
 

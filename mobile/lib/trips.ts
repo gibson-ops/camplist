@@ -1,16 +1,66 @@
-import { db, id } from './db';
+import { eq, inArray } from 'drizzle-orm';
+import { db, id, type Db } from './db';
 import { planAttendees, type TripList } from './attendees';
 import { withExpanded, type ListPrefs } from './listPrefs';
-import type { MergePlan, StrandedHousehold } from './merge';
+import type { MergeEntity, MergePlan, StrandedHousehold } from './merge';
+import * as t from './schema';
 
 /**
- * Every write the trip screens make. Screens call these; they never build a transaction
- * inline, so the shape of a valid trip lives in one file.
+ * Every write the trip screens make. Screens call these; they never write inline, so the shape
+ * of a valid trip lives in one file.
  *
- * All of these are plain local writes. InstantDB applies them optimistically and syncs when
- * it can, which is why nothing here is async-aware or has a retry: being offline is the
- * normal case, not an error path.
+ * All of these are plain local writes to the phone's SQLite. PowerSync uploads them when it
+ * can, which is why nothing here is network-aware or has a retry: being offline is the normal
+ * case, not an error path.
+ *
+ * Every row is written WHOLE, in one insert. The server checks each uploaded row on its own,
+ * so a row that arrived first without its household and got it in a later update would be
+ * refused.
+ *
+ * Every write that returns a Drizzle builder is `async`, and that's load-bearing: a builder
+ * runs only when something awaits it, and screens fire most of these without awaiting.
+ * `async` makes the function's own promise await the builder, so the write always runs.
  */
+
+/** A Drizzle transaction, for helpers that write inside one. */
+type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
+
+/**
+ * Puts people on a trip. Linking someone already on it is a no-op.
+ *
+ * Checked first rather than upserted: PowerSync's tables are views, which don't take
+ * `ON CONFLICT`. The row id is `${tripId}:${personId}`, so a duplicate can't arise from two
+ * devices either.
+ */
+async function linkAttendees(tx: Tx, tripId: string, personIds: string[], householdId: string) {
+  if (!personIds.length) return;
+  const ids = personIds.map((personId) => `${tripId}:${personId}`);
+  const existing = await tx
+    .select({ id: t.tripAttendees.id })
+    .from(t.tripAttendees)
+    .where(inArray(t.tripAttendees.id, ids));
+  const have = new Set(existing.map((row) => row.id));
+  const missing = personIds.filter((personId) => !have.has(`${tripId}:${personId}`));
+  if (!missing.length) return;
+  await tx.insert(t.tripAttendees).values(
+    missing.map((personId) => ({
+      id: `${tripId}:${personId}`,
+      fromId: tripId,
+      toId: personId,
+      householdId,
+    })),
+  );
+}
+
+/** The fields every new item starts with; callers add what makes theirs different. */
+const newItem = (householdId: string, now: Date) => ({
+  id: id(),
+  qty: 1,
+  consumable: false,
+  state: 'unpacked',
+  householdId,
+  createdAt: now,
+});
 
 /**
  * Packing progress. Structurally identical to the design system's `PackState` on purpose —
@@ -50,12 +100,12 @@ export function nextContentState(state: PackState): PackState {
 
 /** Advance one item (or one kit's child) to its next packing state. */
 export function advanceItem(itemId: string, current: PackState) {
-  return db.transact(db.tx.items[itemId].update({ state: nextState(current) }));
+  return setItemState(itemId, nextState(current));
 }
 
 /** Put an item in a named state, for callers that decide the next one themselves. */
-export function setItemState(itemId: string, state: PackState) {
-  return db.transact(db.tx.items[itemId].update({ state }));
+export async function setItemState(itemId: string, state: PackState) {
+  return db.update(t.items).set({ state }).where(eq(t.items.id, itemId));
 }
 
 /**
@@ -65,8 +115,8 @@ export function setItemState(itemId: string, state: PackState) {
  * a content that needs no verifying starts green, so "I want to check this one after all" has to be
  * storable as a fact rather than inferred from an absence. See lib/kitChecks.ts.
  */
-export function setItemChecked(itemId: string, checked: boolean) {
-  return db.transact(db.tx.items[itemId].update({ checked }));
+export async function setItemChecked(itemId: string, checked: boolean) {
+  return db.update(t.items).set({ checked }).where(eq(t.items.id, itemId));
 }
 
 /**
@@ -96,43 +146,49 @@ export function createTrip({
   const now = new Date();
   const tripId = id();
 
-  const tx = [
-    db.tx.trips[tripId]
-      .update({
+  return db
+    .transaction(async (tx) => {
+      await tx.insert(t.trips).values({
+        id: tripId,
         name,
         status: 'planning',
         isTemplate: false,
         householdId,
         createdAt: now,
-      })
-      .link(
-        attendees.length
-          ? { household: householdId, attendees: attendees.map((p) => p.id) }
-          : { household: householdId },
-      ),
-
-    db.tx.lists[id()]
-      .update({ name: 'Shared', kind: 'outbound', sortOrder: 0, householdId, createdAt: now })
-      .link({ trip: tripId }),
-
-    ...attendees.map((person, i) =>
-      db.tx.lists[id()]
-        .update({
+      });
+      await linkAttendees(
+        tx,
+        tripId,
+        attendees.map((p) => p.id),
+        householdId,
+      );
+      await tx.insert(t.lists).values([
+        {
+          id: id(),
+          name: 'Shared',
+          kind: 'outbound',
+          sortOrder: 0,
+          tripId,
+          householdId,
+          createdAt: now,
+        },
+        ...attendees.map((person, i) => ({
+          id: id(),
           name: person.name,
           kind: 'outbound',
           sortOrder: i + 1,
+          tripId,
+          ownerId: person.id,
           householdId,
           createdAt: now,
-        })
-        .link({ trip: tripId, owner: person.id }),
-    ),
-  ];
-
-  return db.transact(tx).then(() => tripId);
+        })),
+      ]);
+    })
+    .then(() => tripId);
 }
 
-export function renameTrip(tripId: string, name: string) {
-  return db.transact(db.tx.trips[tripId].update({ name }));
+export async function renameTrip(tripId: string, name: string) {
+  return db.update(t.trips).set({ name }).where(eq(t.trips.id, tripId));
 }
 
 /**
@@ -156,8 +212,8 @@ export type TripMetaPatch = {
   conditions?: string[];
 };
 
-export function updateTrip(tripId: string, patch: TripMetaPatch) {
-  return db.transact(db.tx.trips[tripId].update(patch));
+export async function updateTrip(tripId: string, patch: TripMetaPatch) {
+  return db.update(t.trips).set(patch).where(eq(t.trips.id, tripId));
 }
 
 /**
@@ -189,26 +245,34 @@ export function setTripAttendees({
   // New lists land after whatever is already there. The shared list keeps sortOrder 0.
   let order = lists.length;
 
-  const tx = [
-    ...(plan.link.length ? [db.tx.trips[tripId].link({ attendees: plan.link })] : []),
-    ...(plan.unlink.length ? [db.tx.trips[tripId].unlink({ attendees: plan.unlink })] : []),
-
-    ...plan.addListFor.map((personId) =>
-      db.tx.lists[id()]
-        .update({
+  return db.transaction(async (tx) => {
+    await linkAttendees(tx, tripId, plan.link, householdId);
+    if (plan.unlink.length) {
+      await tx.delete(t.tripAttendees).where(
+        inArray(
+          t.tripAttendees.id,
+          plan.unlink.map((personId) => `${tripId}:${personId}`),
+        ),
+      );
+    }
+    if (plan.addListFor.length) {
+      await tx.insert(t.lists).values(
+        plan.addListFor.map((personId) => ({
+          id: id(),
           name: names.get(personId) ?? 'Someone',
           kind: 'outbound',
           sortOrder: order++,
+          tripId,
+          ownerId: personId,
           householdId,
           createdAt: now,
-        })
-        .link({ trip: tripId, owner: personId }),
-    ),
-
-    ...plan.removeLists.map((listId) => db.tx.lists[listId].delete()),
-  ];
-
-  return tx.length ? db.transact(tx) : Promise.resolve();
+        })),
+      );
+    }
+    if (plan.removeLists.length) {
+      await tx.delete(t.lists).where(inArray(t.lists.id, plan.removeLists));
+    }
+  });
 }
 
 /**
@@ -224,14 +288,22 @@ export function deleteTrip(
   lists: { id: string; items?: { id: string; children?: { id: string }[] }[] }[],
 ) {
   const items = lists.flatMap((l) => l.items ?? []);
-  const children = items.flatMap((item) => item.children ?? []);
+  const itemIds = [...items, ...items.flatMap((item) => item.children ?? [])].map((i) => i.id);
 
-  return db.transact([
-    ...children.map((c) => db.tx.items[c.id].delete()),
-    ...items.map((item) => db.tx.items[item.id].delete()),
-    ...lists.map((l) => db.tx.lists[l.id].delete()),
-    db.tx.trips[tripId].delete(),
-  ]);
+  return db.transaction(async (tx) => {
+    if (itemIds.length) await tx.delete(t.items).where(inArray(t.items.id, itemIds));
+    if (lists.length) {
+      await tx.delete(t.lists).where(
+        inArray(
+          t.lists.id,
+          lists.map((l) => l.id),
+        ),
+      );
+    }
+    // Attendance goes with the trip; the people themselves stay in the household.
+    await tx.delete(t.tripAttendees).where(eq(t.tripAttendees.fromId, tripId));
+    await tx.delete(t.trips).where(eq(t.trips.id, tripId));
+  });
 }
 
 /**
@@ -243,7 +315,7 @@ export function deleteTrip(
  *               true of it.
  * @param sortOrder caller passes max+1; ordering is resolved client-side (see useTrip)
  */
-export function addItem({
+export async function addItem({
   listId,
   householdId,
   name,
@@ -256,20 +328,13 @@ export function addItem({
   shared: boolean;
   sortOrder: number;
 }) {
-  return db.transact(
-    db.tx.items[id()]
-      .update({
-        name,
-        qty: 1,
-        consumable: false,
-        state: 'unpacked',
-        sharing: shared ? 'one' : 'each',
-        sortOrder,
-        householdId,
-        createdAt: new Date(),
-      })
-      .link({ list: listId }),
-  );
+  return db.insert(t.items).values({
+    ...newItem(householdId, new Date()),
+    name,
+    sharing: shared ? 'one' : 'each',
+    sortOrder,
+    listId,
+  });
 }
 
 /**
@@ -316,45 +381,32 @@ export function addKit({
   // creating a kit and then having to find it again is a dead end, since an empty kit is nothing.
   const itemId = id();
 
-  db.transact([
-    db.tx.itemGroups[groupId]
-      .update({ name, householdId, createdAt: now })
-      .link({ household: householdId }),
-
-    db.tx.items[itemId]
-      .update({
+  void db.transaction(async (tx) => {
+    await tx.insert(t.itemGroups).values({ id: groupId, name, householdId, createdAt: now });
+    await tx.insert(t.items).values([
+      {
+        ...newItem(householdId, now),
+        id: itemId,
         name,
-        qty: 1,
-        consumable: false,
-        state: 'unpacked',
         sharing: 'one',
         sortOrder,
-        householdId,
-        createdAt: now,
-      })
-      .link({ list: listId, group: groupId }),
-
-    ...contents.map((content, at) =>
-      db.tx.items[id()]
-        .update({
-          name: content.name,
-          qty: 1,
-          consumable: content.consumable,
-          // Only meaningful alongside `consumable`; `reasonOf` treats it as absent otherwise.
-          ...(content.consumable && content.checkReason
-            ? { checkReason: content.checkReason }
-            : {}),
-          state: 'unpacked',
-          sharing: 'one',
-          sortOrder: at,
-          householdId,
-          createdAt: now,
-        })
+        listId,
+        groupId,
+      },
+      ...contents.map((content, at) => ({
+        ...newItem(householdId, now),
+        name: content.name,
+        consumable: content.consumable,
+        // Only meaningful alongside `consumable`; `reasonOf` treats it as absent otherwise.
+        checkReason: content.consumable ? content.checkReason : undefined,
+        sharing: 'one',
+        sortOrder: at,
         // To the PARENT, never to the list. A kit's contents belong to the box, which is what
         // lets the box move and what keeps them out of the trip's top-level rows.
-        .link({ parent: itemId }),
-    ),
-  ]);
+        parentId: itemId,
+      })),
+    ]);
+  });
 
   return itemId;
 }
@@ -370,7 +422,7 @@ export function addKit({
  * @param checkReason WHY it gates, when it does — see lib/checkReasons.ts. Omitted means depletion,
  *                    which is all `consumable` used to be able to mean.
  */
-export function addKitContent({
+export async function addKitContent({
   parentId,
   householdId,
   name,
@@ -385,21 +437,15 @@ export function addKitContent({
   checkReason?: string;
   sortOrder: number;
 }) {
-  return db.transact(
-    db.tx.items[id()]
-      .update({
-        name,
-        qty: 1,
-        consumable,
-        ...(checkReason ? { checkReason } : {}),
-        state: 'unpacked',
-        sharing: 'one',
-        sortOrder,
-        householdId,
-        createdAt: new Date(),
-      })
-      .link({ parent: parentId }),
-  );
+  return db.insert(t.items).values({
+    ...newItem(householdId, new Date()),
+    name,
+    consumable,
+    checkReason,
+    sharing: 'one',
+    sortOrder,
+    parentId,
+  });
 }
 
 /**
@@ -409,7 +455,7 @@ export function addKitContent({
  * list it landed on: "everyone brings their own towel" is one row on the shared list, not one
  * row per person, which is exactly what `items.sharing` was for.
  */
-export function addSuggestedItem({
+export async function addSuggestedItem({
   listId,
   householdId,
   name,
@@ -422,22 +468,15 @@ export function addSuggestedItem({
   sharing: 'one' | 'each';
   sortOrder: number;
 }) {
-  return db.transact(
-    db.tx.items[id()]
-      .update({
-        name,
-        qty: 1,
-        // Never on a list row: a seed's `consumable` describes the thing, but the flag only has a
-        // consequence inside a kit. See ItemSheet.
-        consumable: false,
-        state: 'unpacked',
-        sharing,
-        sortOrder,
-        householdId,
-        createdAt: new Date(),
-      })
-      .link({ list: listId }),
-  );
+  // `consumable` stays false on a list row: a seed's `consumable` describes the thing, but the
+  // flag only has a consequence inside a kit. See ItemSheet.
+  return db.insert(t.items).values({
+    ...newItem(householdId, new Date()),
+    name,
+    sharing,
+    sortOrder,
+    listId,
+  });
 }
 
 /**
@@ -446,7 +485,7 @@ export function addSuggestedItem({
  * One transaction rather than one per item: the review screen is a single decision the user
  * already made, and twelve separate writes would be twelve chances for half of them to land.
  */
-export function addSuggestedItems({
+export async function addSuggestedItems({
   householdId,
   planned,
   startOrder = 0,
@@ -462,25 +501,19 @@ export function addSuggestedItems({
   const now = new Date();
   const nextOrder = new Map<string, number>();
 
-  return db.transact(
+  return db.insert(t.items).values(
     planned.map(({ listId, seed }) => {
       const order = nextOrder.get(listId) ?? startOrder;
       nextOrder.set(listId, order + 1);
-
-      return db.tx.items[id()]
-        .update({
-          name: seed.name,
-          qty: 1,
-          // Inert on a list row — see addSuggestedItem.
-          consumable: false,
-          state: 'unpacked',
-          // Inert once an item is on a personal list, and 'each' is literally true of it there.
-          sharing: seed.sharing ?? 'one',
-          sortOrder: order,
-          householdId,
-          createdAt: now,
-        })
-        .link({ list: listId });
+      // `consumable` stays false: inert on a list row, see addSuggestedItem.
+      return {
+        ...newItem(householdId, now),
+        name: seed.name,
+        // Inert once an item is on a personal list, and 'each' is literally true of it there.
+        sharing: seed.sharing ?? 'one',
+        sortOrder: order,
+        listId,
+      };
     }),
   );
 }
@@ -496,7 +529,7 @@ export function addSuggestedItems({
  * `name` carries it because there is no item to link to. That's the whole reason the field
  * exists; see schema.ts.
  */
-export function dismissSuggestion({
+export async function dismissSuggestion({
   tripId,
   householdId,
   name,
@@ -505,11 +538,15 @@ export function dismissSuggestion({
   householdId: string;
   name: string;
 }) {
-  return db.transact(
-    db.tx.reflections[id()]
-      .update({ kind: 'dismissed', name, resolved: false, householdId, createdAt: new Date() })
-      .link({ trip: tripId }),
-  );
+  return db.insert(t.reflections).values({
+    id: id(),
+    kind: 'dismissed',
+    name,
+    resolved: false,
+    tripId,
+    householdId,
+    createdAt: new Date(),
+  });
 }
 
 /**
@@ -527,7 +564,7 @@ export function dismissSuggestion({
  * @param wished things nobody had, named freely; the only input that can add something no list
  *               has ever held
  */
-export function recordReflections({
+export async function recordReflections({
   tripId,
   householdId,
   answers,
@@ -539,27 +576,20 @@ export function recordReflections({
   wished: string[];
 }) {
   const now = new Date();
-  const tx = [
+  const base = { resolved: false, tripId, householdId, createdAt: now };
+  const rows = [
     ...answers
       .filter((answer) => answer.kind !== 'mistracked')
-      .map((answer) =>
-        db.tx.reflections[id()]
-          .update({ kind: answer.kind, resolved: false, householdId, createdAt: now })
-          .link({ trip: tripId, item: answer.itemId }),
-      ),
+      .map((answer) => ({ ...base, id: id(), kind: answer.kind, itemId: answer.itemId })),
 
     ...wished
       .map((name) => name.trim())
       .filter(Boolean)
       // No item to link to, which is the whole reason `reflections.name` exists.
-      .map((name) =>
-        db.tx.reflections[id()]
-          .update({ kind: 'wished_had', name, resolved: false, householdId, createdAt: now })
-          .link({ trip: tripId }),
-      ),
+      .map((name) => ({ ...base, id: id(), kind: 'wished_had', name })),
   ];
 
-  return tx.length ? db.transact(tx) : Promise.resolve();
+  if (rows.length) await db.insert(t.reflections).values(rows);
 }
 
 /**
@@ -578,7 +608,7 @@ export function addPendingMerge({
   stranded: StrandedHousehold;
 }) {
   if (pending.some((entry) => entry.household === stranded.household)) return Promise.resolve();
-  return db.transact(db.tx.profiles[profileId].update({ pendingMerge: [...pending, stranded] }));
+  return setProfile(profileId, { pendingMerge: [...pending, stranded] });
 }
 
 /**
@@ -605,11 +635,9 @@ export function forgetPendingMerge({
   from: string;
 }) {
   if (!pending.some((entry) => entry.household === from)) return Promise.resolve();
-  return db.transact(
-    db.tx.profiles[profileId].update({
-      pendingMerge: pending.filter((entry) => entry.household !== from),
-    }),
-  );
+  return setProfile(profileId, {
+    pendingMerge: pending.filter((entry) => entry.household !== from),
+  });
 }
 
 /**
@@ -639,57 +667,57 @@ export function mergeHousehold({
   profileId: string;
   pending: StrandedHousehold[];
 }) {
-  const tx = [
-    // The denormalized stamp the permission rules actually read. Miss one and it's unreachable.
-    ...plan.restamp.flatMap((group) =>
-      group.ids.map((rowId) => db.tx[group.entity][rowId].update({ householdId: into })),
-    ),
-
-    // The real links, for the three entities that carry one.
-    //
-    // LINK WITHOUT UNLINKING. Each of these is a has-one, so linking the new household replaces
-    // the old one on its own — and unlinking explicitly is a write against the household being
-    // left behind, which the signed-in user is not a member of. That failed the whole transaction
-    // with "not perms-pass" and moved nothing.
-    ...plan.relink.flatMap((group) =>
-      group.ids.map((rowId) => db.tx[group.entity][rowId].link({ household: into })),
-    ),
+  return db.transaction(async (tx) => {
+    // The household stamp is what the server checks and what sync filters on. Miss one and the
+    // row is unreachable.
+    for (const group of plan.restamp) {
+      const table = MERGE_TABLES[group.entity];
+      await tx.update(table).set({ householdId: into }).where(inArray(table.id, group.ids));
+    }
 
     // The guest's own person folds into the person who already exists, so anything that pointed
     // at them has to point somewhere real before they're deleted.
-    ...(plan.absorbPerson
-      ? [
-          ...plan.reownLists.map((listId) =>
-            db.tx.lists[listId]
-              .unlink({ owner: plan.absorbPerson!.from })
-              .link({ owner: plan.absorbPerson!.to }),
-          ),
-          ...plan.reattributeReflections.map((noteId) =>
-            db.tx.reflections[noteId]
-              .unlink({ person: plan.absorbPerson!.from })
-              .link({ person: plan.absorbPerson!.to }),
-          ),
-          db.tx.people[plan.absorbPerson.from].delete(),
-        ]
-      : []),
+    if (plan.absorbPerson) {
+      const { from: guestPerson, to: selfPerson } = plan.absorbPerson;
+      if (plan.reownLists.length) {
+        await tx
+          .update(t.lists)
+          .set({ ownerId: selfPerson })
+          .where(inArray(t.lists.id, plan.reownLists));
+      }
+      if (plan.reattributeReflections.length) {
+        await tx
+          .update(t.reflections)
+          .set({ personId: selfPerson })
+          .where(inArray(t.reflections.id, plan.reattributeReflections));
+      }
+      await tx.delete(t.people).where(eq(t.people.id, guestPerson));
+    }
 
-    db.tx.profiles[profileId].update({
-      pendingMerge: pending.filter((entry) => entry.household !== from),
-    }),
-  ];
-
-  return db.transact(tx);
+    await tx
+      .update(t.profiles)
+      .set({ pendingMerge: pending.filter((entry) => entry.household !== from) })
+      .where(eq(t.profiles.id, profileId));
+  });
 }
+
+/** The table behind each entity a merge re-stamps. */
+const MERGE_TABLES = {
+  people: t.people,
+  trips: t.trips,
+  lists: t.lists,
+  items: t.items,
+  itemGroups: t.itemGroups,
+  groupItems: t.groupItems,
+  reflections: t.reflections,
+} satisfies Record<MergeEntity, unknown>;
 
 /** Removes an item and, if it's a kit, everything inside it. */
-export function deleteItem(itemId: string, childIds: string[] = []) {
-  return db.transact([
-    ...childIds.map((c) => db.tx.items[c].delete()),
-    db.tx.items[itemId].delete(),
-  ]);
+export async function deleteItem(itemId: string, childIds: string[] = []) {
+  return db.delete(t.items).where(inArray(t.items.id, [itemId, ...childIds]));
 }
 
-export function updateItem(
+export async function updateItem(
   itemId: string,
   patch: {
     name?: string;
@@ -702,7 +730,7 @@ export function updateItem(
     oneOff?: boolean;
   },
 ) {
-  return db.transact(db.tx.items[itemId].update(patch));
+  return db.update(t.items).set(patch).where(eq(t.items.id, itemId));
 }
 
 /** Persists a list's open/closed state onto the profile. See listPrefs.ts for the rules. */
@@ -722,7 +750,7 @@ export function setListExpanded({
   myPersonId?: string;
 }) {
   const next = withExpanded(prefs, listId, expanded, ownerPersonId, myPersonId);
-  return db.transact(db.tx.profiles[profileId].update({ listPrefs: next }));
+  return setProfile(profileId, { listPrefs: next });
 }
 
 /**
@@ -732,29 +760,25 @@ export function setListExpanded({
  * does NOT retroactively give them lists on existing trips — those were seeded when the trip
  * was created, and silently mutating a trip you already packed would be worse than the gap.
  */
-export function addPerson({ householdId, name }: { householdId: string; name: string }) {
-  return db.transact(
-    db.tx.people[id()]
-      .update({ name, householdId, createdAt: new Date() })
-      .link({ household: householdId }),
-  );
+export async function addPerson({ householdId, name }: { householdId: string; name: string }) {
+  return db.insert(t.people).values({ id: id(), name, householdId, createdAt: new Date() });
 }
 
 /**
  * Renames the household. Worth having its own name because invitations will quote it: "Jared
  * invited you to My household" reads like a bug.
  */
-export function renameHousehold(householdId: string, name: string) {
-  return db.transact(db.tx.households[householdId].update({ name }));
+export async function renameHousehold(householdId: string, name: string) {
+  return db.update(t.households).set({ name }).where(eq(t.households.id, householdId));
 }
 
 /** Records that first-run onboarding is done, so no device asks again. */
 export function finishOnboarding(profileId: string) {
-  return db.transact(db.tx.profiles[profileId].update({ onboardedAt: new Date() }));
+  return setProfile(profileId, { onboardedAt: new Date() });
 }
 
-export function renamePerson(personId: string, name: string) {
-  return db.transact(db.tx.people[personId].update({ name }));
+export async function renamePerson(personId: string, name: string) {
+  return db.update(t.people).set({ name }).where(eq(t.people.id, personId));
 }
 
 /**
@@ -775,16 +799,22 @@ export function addListForPerson({
   person: { id: string; name: string };
   sortOrder: number;
 }) {
-  return db.transact([
-    db.tx.trips[tripId].link({ attendees: [person.id] }),
-    db.tx.lists[id()]
-      .update({
-        name: person.name,
-        kind: 'outbound',
-        sortOrder,
-        householdId,
-        createdAt: new Date(),
-      })
-      .link({ trip: tripId, owner: person.id }),
-  ]);
+  return db.transaction(async (tx) => {
+    await linkAttendees(tx, tripId, [person.id], householdId);
+    await tx.insert(t.lists).values({
+      id: id(),
+      name: person.name,
+      kind: 'outbound',
+      sortOrder,
+      tripId,
+      ownerId: person.id,
+      householdId,
+      createdAt: new Date(),
+    });
+  });
+}
+
+/** Updates fields on the user's own profile. */
+async function setProfile(profileId: string, patch: Partial<typeof t.profiles.$inferInsert>) {
+  return db.update(t.profiles).set(patch).where(eq(t.profiles.id, profileId));
 }

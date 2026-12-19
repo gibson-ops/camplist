@@ -6,8 +6,8 @@
  * kit gating, collapse rules — is platform-agnostic.
  *
  * Nothing here touches the network. `lib/db` is the only module that opens the database and
- * the sync connection, and suites that need it mock it (see lib/trips.test.ts). `lib/dbCore`
- * holds the logic and is tested against real SQLite (lib/dbCore.test.ts).
+ * the sync connection. Suites that write data mock it with a real Drizzle database over Node's
+ * SQLite instead (test/drizzleDb.ts, used by lib/trips.test.ts).
  */
 const preset = require('jest-expo/android/jest-preset.js');
 

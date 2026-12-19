@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { useRouter } from 'expo-router';
 import { ActivityIndicator, Pressable, View } from 'react-native';
-import { db } from '../../lib/db';
+import { eq } from 'drizzle-orm';
+import { db, useLive } from '../../lib/db';
+import * as schema from '../../lib/schema';
 import { useHousehold, useSession, signOut } from '../../lib/useSession';
 import { accountInitials, accountLabel } from '../../lib/identity';
 import { renameHousehold } from '../../lib/trips';
@@ -38,17 +40,16 @@ export default function AccountScreen() {
   const [signingIn, setSigningIn] = useState(false);
   const [renaming, setRenaming] = useState(false);
 
-  const { data } = db.useQuery(
-    householdId && profileId
-      ? {
-          households: { $: { where: { id: householdId } } },
-          profiles: { $: { where: { id: profileId } } },
-        }
+  const household = useLive(
+    householdId
+      ? db.query.households.findMany({ where: eq(schema.households.id, householdId), limit: 1 })
       : null,
-  );
-
-  const household = data?.households?.[0];
-  const profile = data?.profiles?.[0];
+  ).data?.[0];
+  const profile = useLive(
+    profileId
+      ? db.query.profiles.findMany({ where: eq(schema.profiles.id, profileId), limit: 1 })
+      : null,
+  ).data?.[0];
   const email = (user as { email?: string } | undefined)?.email;
 
   // Mirrors the avatar in the header exactly: a real mark only once there's a real account.

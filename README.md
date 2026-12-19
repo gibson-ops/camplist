@@ -21,9 +21,9 @@ usable as a packing app; see the roadmap.
 | API            | Hono + Better Auth on Railway (sleeps when idle) | Guest-first sign-in with emailed codes; checks every upload              |
 | Sync service   | PowerSync service on Railway (always on)         | Streams each household's rows to its phones                              |
 
-The app was first built on InstantDB, whose cloud shuts down in 2027. `mobile/lib/dbCore.ts`
-answers the same InstaQL-shaped reads and `transact` writes from PowerSync, so screens didn't
-change with the backend.
+The app was first built on InstantDB, whose cloud shuts down in 2027. Both ends now use
+Drizzle: `api/src/schema.ts` for Postgres and `mobile/lib/schema.ts` for the phone's SQLite, kept
+in step by a test in `api/`.
 
 ## Layout
 
@@ -40,7 +40,8 @@ mobile/               the Expo app
   app/                expo-router routes: (auth) public, (app) protected
   app/(app)/design    living gallery of every component, in both schemes
   design/             the design system in code: tokens, theme, components
-  lib/dbCore.ts       InstantDB-shaped data layer over PowerSync
+  lib/schema.ts       the phone's Drizzle schema (SQLite), with the domain notes
+  lib/db.ts           the only module that opens the database: `db`, `useLive`, `session`
 scripts/              operator CLIs (loop replay, household pruning) that read Postgres
 docs/setup.md         how to run it
 docs/reference/       ported logic from earlier iterations

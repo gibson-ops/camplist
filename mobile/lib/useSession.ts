@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
-// Always via lib/db, never the SDK directly — that's what keeps the web fork a one-file swap.
-import { db, id } from './db';
+import { useEffect } from 'react';
+import { asc, eq } from 'drizzle-orm';
+// Always via lib/db, never PowerSync directly.
+import { db, id, session, useLive } from './db';
 import { parseListPrefs } from './listPrefs';
 import { parsePending, strandedElsewhere, type StrandedHousehold } from './merge';
+import * as t from './schema';
 import { addPendingMerge } from './trips';
 
 /**
@@ -26,14 +28,14 @@ let creatingGuest = false;
  * @returns the session state the router gates on
  */
 export function useSession() {
-  const { user, isLoading, error } = db.useAuth();
+  const { user, isLoading, error } = session.useAuth();
 
   useEffect(() => {
     if (isLoading || user || creatingGuest) return;
 
     // No session at all — this is a cold first launch. Make one silently.
     creatingGuest = true;
-    db.auth
+    session.auth
       .signInAsGuest()
       .catch((err) => console.error('[session] guest sign-in failed:', err))
       /**
@@ -64,7 +66,7 @@ export function isGuestUser(user?: { isGuest?: boolean } | null): boolean {
 
 /** Emails a six-digit code. Separate from verifying it so the UI can be two plain steps. */
 export function sendCode(email: string) {
-  return db.auth.sendMagicCode({ email: email.trim().toLowerCase() });
+  return session.auth.sendMagicCode({ email: email.trim().toLowerCase() });
 }
 
 /**
@@ -92,7 +94,7 @@ export async function signIn({
   code: string;
   guest?: StrandedHousehold;
 }): Promise<{ stranded?: StrandedHousehold }> {
-  const { created } = await db.auth.signInWithMagicCode({
+  const { created } = await session.auth.signInWithMagicCode({
     email: email.trim().toLowerCase(),
     code: code.trim(),
   });
@@ -162,13 +164,19 @@ let strandedInFlight: StrandedHousehold | undefined;
  * @returns the same handoff when it holds trips, otherwise undefined
  */
 export function useWorthMoving(guest?: StrandedHousehold): StrandedHousehold | undefined {
-  const { data } = db.useQuery(
-    guest?.household ? { trips: { $: { where: { householdId: guest.household } } } } : null,
+  const { data } = useLive(
+    guest?.household
+      ? db
+          .select({ id: t.trips.id })
+          .from(t.trips)
+          .where(eq(t.trips.householdId, guest.household))
+          .limit(1)
+      : null,
   );
 
   if (!guest) return undefined;
   // Undefined while the query is still out: better to skip the offer than to record a phantom one.
-  return (data?.trips?.length ?? 0) > 0 ? guest : undefined;
+  return (data?.length ?? 0) > 0 ? guest : undefined;
 }
 
 export function useStrandedRecorder() {
@@ -187,7 +195,7 @@ export function useStrandedRecorder() {
 }
 
 export function signOut() {
-  return db.auth.signOut();
+  return session.auth.signOut();
 }
 
 /**
@@ -215,7 +223,7 @@ const bootstrapping = new Set<string>();
  * Ensures the signed-in identity has a profile and a household to write into.
  *
  * Runs client-side rather than in an engine because a login-free first launch must work
- * without a server round-trip. The permission rules allow creating a profile and a
+ * without a server round-trip. The upload checks (api/src/upload.ts) allow a profile and a
  * membership only for yourself, so this can't be used to join someone else's household.
  *
  * Idempotent, and it takes two guards to be: it only writes once the query has resolved and found
@@ -238,16 +246,28 @@ export function useHousehold(userId?: string) {
    * genuinely new client nothing: bootstrap needs the network anyway, and `signInAsGuest` upstream
    * of it is itself a round trip, so there is no offline first launch to protect.
    */
-  const status = db.useConnectionStatus();
+  const status = session.useConnectionStatus();
 
-  const { data, isLoading } = db.useQuery(
+  const { data, isLoading } = useLive(
     userId
-      ? { profiles: { $: { where: { '$user.id': userId } }, households: {}, personas: {} } }
+      ? db.query.profiles.findMany({
+          where: eq(t.profiles.userId, userId),
+          limit: 1,
+          with: {
+            // Memberships, not the server's profile_households cache: the phone writes these, so
+            // a household it just created shows up before the first upload.
+            householdMemberships: {
+              orderBy: asc(t.householdMembers.joinedAt),
+              with: { household: true },
+            },
+            personas: true,
+          },
+        })
       : null,
   );
 
-  const profile = data?.profiles?.[0];
-  const household = profile?.households?.[0];
+  const profile = data?.[0];
+  const household = profile?.householdMemberships.find((m) => m.household)?.household ?? undefined;
 
   useEffect(() => {
     // Wait for a definitive answer before writing, or a slow query creates a second household.
@@ -262,35 +282,34 @@ export function useHousehold(userId?: string) {
     const personId = id();
 
     /**
-     * A profile that already exists gets the household link and NOTHING else.
+     * A profile that already exists gets a household and NOTHING else.
      *
-     * Re-running `update({ name: 'Me' })` over somebody's real name is how a bootstrap meant to
-     * repair a missing household would rename them, and re-linking `$user` on a profile that
-     * already has it trips the unique attribute this whole function kept falling over. Both are
-     * only correct on a profile being minted for the first time.
+     * Re-inserting it would rename somebody's real name back to "Me". Only a profile being minted
+     * for the first time gets the defaults.
+     *
+     * Whole rows, in this order: the server checks each upload against what came before it, so
+     * the household must exist before the membership that joins it. The server keeps its own
+     * access cache (profile_households) in step with the membership, so the phone never writes it.
      */
-    const profileTx = existingProfile
-      ? // The denormalized access cache every permission rule reads.
-        db.tx.profiles[profileId].link({ households: householdId })
-      : db.tx.profiles[profileId]
-          .update({ name: 'Me', createdAt: now })
-          .link({ $user: userId })
-          .link({ households: householdId });
-
-    db.transact([
-      profileTx,
-
-      db.tx.households[householdId].update({ name: 'My household', createdAt: now }),
-
-      db.tx.householdMembers[id()]
-        .update({ role: 'owner', joinedAt: now })
-        .link({ profile: profileId, household: householdId }),
-
+    db.transaction(async (tx) => {
+      if (!existingProfile) {
+        await tx.insert(t.profiles).values({ id: profileId, name: 'Me', userId, createdAt: now });
+      }
+      await tx
+        .insert(t.households)
+        .values({ id: householdId, name: 'My household', createdAt: now });
+      await tx.insert(t.householdMembers).values({
+        id: id(),
+        role: 'owner',
+        joinedAt: now,
+        profileId,
+        householdId,
+      });
       // One person to start, so items have something to be assigned to.
-      db.tx.people[personId]
-        .update({ name: 'Me', householdId, createdAt: now })
-        .link({ household: householdId, profile: profileId }),
-    ])
+      await tx
+        .insert(t.people)
+        .values({ id: personId, name: 'Me', householdId, profileId, createdAt: now });
+    })
       /**
        * RELEASED ONLY ON FAILURE, and the asymmetry is deliberate.
        *

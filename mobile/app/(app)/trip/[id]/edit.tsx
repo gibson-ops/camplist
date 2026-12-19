@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ActivityIndicator, Pressable, View } from 'react-native';
-import { db } from '../../../../lib/db';
+import { useLive } from '../../../../lib/db';
+import { peopleQuery, tripsQuery } from '../../../../lib/queries';
 import { useHousehold, useSession } from '../../../../lib/useSession';
 import { deleteTrip } from '../../../../lib/trips';
 import { metadataCompleteness } from '../../../../lib/tripMeta';
@@ -37,21 +38,12 @@ export default function TripEditScreen() {
   const { user } = useSession();
   const { householdId, personId } = useHousehold(user?.id);
 
-  const { data, isLoading } = db.useQuery(
-    tripId && householdId
-      ? {
-          // Items come along for their count: an emptied-out list is safe to remove when its
-          // owner leaves the trip, a list with anything on it is not (see lib/attendees.ts).
-          // `children` is here so deleting a trip doesn't strand every kit's contents.
-          trips: {
-            $: { where: { householdId } },
-            attendees: {},
-            lists: { owner: {}, items: { children: {} } },
-          },
-          people: { $: { where: { householdId } } },
-        }
-      : null,
-  );
+  // Every trip, not just this one: lib/attendees.ts checks the whole household. Items come along
+  // for their count: an emptied-out list is safe to remove when its owner leaves, a full one isn't.
+  const tripRows = useLive(tripId && householdId ? tripsQuery({ householdId }) : null);
+  const peopleRows = useLive(tripId && householdId ? peopleQuery(householdId) : null);
+  const isLoading = tripRows.isLoading || peopleRows.isLoading;
+  const data = { trips: tripRows.data, people: peopleRows.data };
 
   const trip = data?.trips?.find((candidate) => candidate.id === tripId);
 

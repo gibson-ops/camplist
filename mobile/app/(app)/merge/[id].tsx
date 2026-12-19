@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ActivityIndicator, View } from 'react-native';
-import { db } from '../../../lib/db';
+import { eq } from 'drizzle-orm';
+import { db, useLive } from '../../../lib/db';
+import * as schema from '../../../lib/schema';
 import { useHousehold, useSession } from '../../../lib/useSession';
 import { forgetPendingMerge, mergeHousehold } from '../../../lib/trips';
 import { describeMerge, planMerge, type GuestHousehold } from '../../../lib/merge';
@@ -37,37 +39,86 @@ export default function MergeScreen() {
    * Readable because sign-in granted this account access to the guest's households — the same
    * grant that makes this whole feature a client transaction rather than a server job.
    */
-  const { data, isLoading } = db.useQuery(
+  const people = useLive(
     strandedId
-      ? {
-          people: { $: { where: { householdId: strandedId } }, profile: {} },
-          trips: { $: { where: { householdId: strandedId } } },
-          lists: { $: { where: { householdId: strandedId } }, owner: {} },
-          items: { $: { where: { householdId: strandedId } } },
-          itemGroups: { $: { where: { householdId: strandedId } } },
-          groupItems: { $: { where: { householdId: strandedId } } },
-          reflections: { $: { where: { householdId: strandedId } }, person: {} },
-        }
+      ? db
+          .select({
+            id: schema.people.id,
+            name: schema.people.name,
+            profileId: schema.people.profileId,
+          })
+          .from(schema.people)
+          .where(eq(schema.people.householdId, strandedId))
       : null,
   );
+  const trips = useLive(
+    strandedId
+      ? db
+          .select({ id: schema.trips.id, name: schema.trips.name })
+          .from(schema.trips)
+          .where(eq(schema.trips.householdId, strandedId))
+      : null,
+  );
+  const lists = useLive(
+    strandedId
+      ? db
+          .select({ id: schema.lists.id, ownerId: schema.lists.ownerId })
+          .from(schema.lists)
+          .where(eq(schema.lists.householdId, strandedId))
+      : null,
+  );
+  const items = useLive(
+    strandedId
+      ? db
+          .select({ id: schema.items.id })
+          .from(schema.items)
+          .where(eq(schema.items.householdId, strandedId))
+      : null,
+  );
+  const itemGroups = useLive(
+    strandedId
+      ? db
+          .select({ id: schema.itemGroups.id })
+          .from(schema.itemGroups)
+          .where(eq(schema.itemGroups.householdId, strandedId))
+      : null,
+  );
+  const groupItems = useLive(
+    strandedId
+      ? db
+          .select({ id: schema.groupItems.id })
+          .from(schema.groupItems)
+          .where(eq(schema.groupItems.householdId, strandedId))
+      : null,
+  );
+  const reflections = useLive(
+    strandedId
+      ? db
+          .select({ id: schema.reflections.id, personId: schema.reflections.personId })
+          .from(schema.reflections)
+          .where(eq(schema.reflections.householdId, strandedId))
+      : null,
+  );
+  const all = [people, trips, lists, items, itemGroups, groupItems, reflections];
+  const isLoading = all.some((query) => query.isLoading);
 
   const guest: GuestHousehold | undefined = useMemo(() => {
-    if (!data || !strandedId) return undefined;
+    if (isLoading || !strandedId) return undefined;
     return {
       id: strandedId,
-      people: (data.people ?? []).map((p) => ({
-        id: p.id,
-        name: p.name,
-        profileId: p.profile?.id,
+      people: (people.data ?? []).map((p) => ({ ...p, profileId: p.profileId ?? undefined })),
+      trips: trips.data ?? [],
+      lists: (lists.data ?? []).map((l) => ({ id: l.id, ownerId: l.ownerId ?? undefined })),
+      items: items.data ?? [],
+      itemGroups: itemGroups.data ?? [],
+      groupItems: groupItems.data ?? [],
+      reflections: (reflections.data ?? []).map((r) => ({
+        id: r.id,
+        personId: r.personId ?? undefined,
       })),
-      trips: (data.trips ?? []).map((trip) => ({ id: trip.id, name: trip.name })),
-      lists: (data.lists ?? []).map((l) => ({ id: l.id, ownerId: l.owner?.id })),
-      items: (data.items ?? []).map((i) => ({ id: i.id })),
-      itemGroups: (data.itemGroups ?? []).map((g) => ({ id: g.id })),
-      groupItems: (data.groupItems ?? []).map((g) => ({ id: g.id })),
-      reflections: (data.reflections ?? []).map((r) => ({ id: r.id, personId: r.person?.id })),
     };
-  }, [data, strandedId]);
+    // The `data` arrays are the inputs; the query wrappers are rebuilt every render.
+  }, [isLoading, strandedId, ...all.map((query) => query.data)]);
 
   const plan = useMemo(
     () => (guest ? planMerge({ guest, guestSelfPersonId, selfPersonId: personId }) : undefined),

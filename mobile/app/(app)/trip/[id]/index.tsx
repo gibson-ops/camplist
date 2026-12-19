@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ActivityIndicator, Pressable, View } from 'react-native';
-import { db } from '../../../../lib/db';
+import { useLive } from '../../../../lib/db';
+import { peopleQuery, reflectionsQuery, tripsQuery } from '../../../../lib/queries';
 import { useHousehold, useSession } from '../../../../lib/useSession';
 import { isExpanded } from '../../../../lib/listPrefs';
 import {
@@ -68,23 +69,16 @@ export default function TripScreen() {
   const [addTarget, setAddTarget] = useState<AddTarget | null>(null);
   const [editing, setEditing] = useState<EditableItem | null>(null);
 
-  const { data, isLoading, error } = db.useQuery(
-    tripId && householdId
-      ? {
-          trips: {
-            $: { where: { id: tripId } },
-            attendees: {},
-            lists: { owner: {}, items: { children: {}, group: {} } },
-          },
-          people: { $: { where: { householdId } } },
-          // Household-wide, not trip-scoped: turning the same suggestion down on a second trip
-          // silences it everywhere, which needs every trip's dismissals to count them. The rest
-          // come along for the same reason — a note is scoped by the SHAPE of the trip it came
-          // from, not by which trip you happen to be looking at.
-          reflections: { $: { where: { householdId } }, trip: {}, item: {} },
-        }
-      : null,
-  );
+  const tripRows = useLive(tripId && householdId ? tripsQuery({ id: tripId }) : null);
+  const peopleRows = useLive(tripId && householdId ? peopleQuery(householdId) : null);
+  // Household-wide, not trip-scoped: turning the same suggestion down on a second trip silences
+  // it everywhere, which needs every trip's dismissals to count them. The rest come along for the
+  // same reason — a note is scoped by the SHAPE of the trip it came from, not by which trip you
+  // happen to be looking at.
+  const reflectionRows = useLive(tripId && householdId ? reflectionsQuery(householdId) : null);
+  const isLoading = tripRows.isLoading || peopleRows.isLoading || reflectionRows.isLoading;
+  const error = tripRows.error ?? peopleRows.error ?? reflectionRows.error;
+  const data = { trips: tripRows.data, people: peopleRows.data, reflections: reflectionRows.data };
 
   /**
    * The rest of the household's trips, loaded only while the add sheet is open.
@@ -100,17 +94,9 @@ export default function TripScreen() {
    * put in a kit deserves the household's vocabulary as much as naming something for a list does,
    * and half that vocabulary is inside the kits.
    */
-  const { data: history } = db.useQuery(
-    addTarget && householdId
-      ? {
-          trips: {
-            $: { where: { householdId } },
-            attendees: {},
-            lists: { owner: {}, items: { group: {}, children: {} } },
-          },
-        }
-      : null,
-  );
+  const history = {
+    trips: useLive(addTarget && householdId ? tripsQuery({ householdId }) : null).data,
+  };
 
   const trip = data?.trips?.[0];
 

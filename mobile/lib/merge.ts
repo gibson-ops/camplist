@@ -84,13 +84,11 @@ export type MergePlan = {
   /**
    * Rows whose denormalized `householdId` must be re-stamped.
    *
-   * EVERY row, without exception. The permission rules key on this string, not on the links, so
-   * a row that keeps the old value doesn't move — it vanishes, readable by nobody, including the
-   * person who just asked for it to be moved.
+   * EVERY row, without exception. Sync and the server's checks key on this column, so a row that
+   * keeps the old value doesn't move — it vanishes, readable by nobody, including the person who
+   * just asked for it to be moved.
    */
   restamp: { entity: MergeEntity; ids: string[] }[];
-  /** Rows that also carry a real link to the household and need it re-pointed. */
-  relink: { entity: 'people' | 'trips' | 'itemGroups'; ids: string[] }[];
   /**
    * The guest's own person record, which is NOT copied across.
    *
@@ -170,11 +168,6 @@ export function planMerge({
 
   return {
     restamp,
-    relink: [
-      { entity: 'people' as const, ids: movingPeople.map((p) => p.id) },
-      { entity: 'trips' as const, ids: guest.trips.map((t) => t.id) },
-      { entity: 'itemGroups' as const, ids: guest.itemGroups.map((g) => g.id) },
-    ].filter((group) => group.ids.length),
     absorbPerson: absorbing,
     reownLists: absorbing
       ? guest.lists.filter((l) => l.ownerId === absorbing.from).map((l) => l.id)

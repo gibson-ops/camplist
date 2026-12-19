@@ -5,81 +5,91 @@
  * Separate file from `useSession.test.ts` because that one mocks `./db` down to a stub for pure
  * predicates, and a module gets one mock per file.
  *
+ * What's real and what isn't:
+ * - `db` is a real Drizzle database over Node's SQLite (test/drizzleDb.ts), so every test reads
+ *   back the rows the bootstrap wrote.
+ * - `useLive` is NOT real. The rules under test are about timing — an answer that isn't in yet, an
+ *   empty answer before the server has spoken, a result that lags the write — and those are set
+ *   directly through `state.query`. The query the hook asked for is kept in `state.asked`, so a
+ *   test can run it against the database and prove it reads what the bootstrap wrote.
+ * - `session` reports whatever connection status a test sets.
+ *
  * The mock owns its own mutable state and hands it back through `__state`, rather than closing over
  * test-file variables. `jest.mock` is hoisted above the imports, so a `const` it captured would be
- * in its temporal dead zone and a `var` carrying a type annotation does not survive the transform.
- * Reading the state off the mocked module sidesteps both.
+ * in its temporal dead zone. Reading the state off the mocked module sidesteps that.
  */
 jest.mock('./db', () => {
-  /**
-   * `db.tx.profiles[someId].update({...}).link({...})` — chainable, and it RECORDS.
-   *
-   * A transaction that writes the wrong thing is as much a bug as one that does not run, and the
-   * difference between repairing a profile and overwriting somebody's name is visible only in what
-   * the chain was asked to do. So each subscript returns a fresh recorder rather than one shared
-   * inert object.
-   */
-  const recorder = (entityId: string) => {
-    const rec = {
-      id: entityId,
-      updates: [] as unknown[],
-      links: [] as unknown[],
-      update(value: unknown) {
-        rec.updates.push(value);
-        return rec;
-      },
-      link(value: unknown) {
-        rec.links.push(value);
-        return rec;
-      },
-    };
-    return rec;
-  };
-
+  const test = require('../test/drizzleDb').createTestDb();
   const state = {
-    query: { isLoading: true } as { data?: unknown; isLoading: boolean },
+    query: { isLoading: true } as unknown,
+    /** The last query handed to `useLive`, or null when the hook asked to skip. */
+    asked: null as unknown,
     // 'authenticated' is the only status that means the server has answered; tests that care
     // override it.
     status: 'authenticated',
-    transact: jest.fn(() => Promise.resolve()),
   };
-
+  let counter = 0;
   return {
     __state: state,
-    db: {
-      auth: {},
-      useAuth: () => ({}),
-      useQuery: () => state.query,
-      useConnectionStatus: () => state.status,
-      transact: (...args: unknown[]) => state.transact(...(args as [])),
-      tx: new Proxy(
-        {},
-        { get: () => new Proxy({}, { get: (_entity, entityId: string) => recorder(entityId) }) },
-      ),
+    __test: test,
+    db: test.db,
+    id: () => `id-${++counter}`,
+    session: { useConnectionStatus: () => state.status },
+    useLive: (query: unknown) => {
+      state.asked = query;
+      return query ? state.query : { isLoading: false };
     },
-    id: () => 'generated-id',
   };
 });
 
 import { renderHook } from '@testing-library/react-native';
+import type { TestDb } from '../test/drizzleDb';
+import * as t from './schema';
 import { useHousehold, useWorthMoving } from './useSession';
 
-const { __state: state } = jest.requireMock('./db') as {
+const { __state: state, __test: test } = jest.requireMock('./db') as {
   __state: {
     query: { data?: unknown; isLoading: boolean };
+    asked: { execute(): Promise<unknown> } | null;
     status: string;
-    transact: jest.Mock;
   };
+  __test: TestDb;
 };
 
 /** A resolved query that found no profile — a client that has never written anything. */
-const fresh = () => ({ data: { profiles: [] }, isLoading: false });
+const fresh = () => ({ data: [], isLoading: false });
 
 /** A resolved query that found a profile with a household — a returning client. */
 const settled = () => ({
-  data: { profiles: [{ id: 'p1', households: [{ id: 'h1' }], onboardedAt: null }] },
+  data: [
+    {
+      id: 'p1',
+      householdMemberships: [{ household: { id: 'h1' } }],
+      personas: [],
+      onboardedAt: undefined,
+    },
+  ],
   isLoading: false,
 });
+
+/** How many bootstraps have reached the database: one household each. */
+const households = () => test.rows('households').length;
+
+/**
+ * Renders, then waits for any transaction the render started. The bootstrap fires its write from an
+ * effect without returning it, so the rows only exist once it settles.
+ */
+async function render<T>(hook: () => T) {
+  const rendered = await renderHook(hook);
+  await test.settled();
+  return {
+    ...rendered,
+    rerender: async () => {
+      await rendered.rerender(undefined);
+      await test.settled();
+    },
+  };
+}
 
 /**
  * The guard is module state, so every test needs an identity of its own or the second one to run
@@ -91,27 +101,63 @@ const someone = () => `user-${++nextUser}`;
 
 describe('useHousehold', () => {
   beforeEach(() => {
-    state.transact.mockClear();
-    state.transact.mockImplementation(() => Promise.resolve());
+    test.clear();
     state.status = 'authenticated';
   });
 
   it('waits for the query before writing anything', async () => {
     state.query = { isLoading: true };
-    await renderHook(() => useHousehold(someone()));
-    expect(state.transact).not.toHaveBeenCalled();
+    await render(() => useHousehold(someone()));
+    expect(households()).toBe(0);
   });
 
   it('does nothing at all until there is a signed-in identity', async () => {
     state.query = fresh();
-    await renderHook(() => useHousehold(undefined));
-    expect(state.transact).not.toHaveBeenCalled();
+    await render(() => useHousehold(undefined));
+    expect(households()).toBe(0);
   });
 
+  /**
+   * The whole first launch, as rows: a profile for this identity, a household, the membership that
+   * joins them, and a "Me" person so items have someone to be assigned to.
+   *
+   * NEVER `profile_households`: the server keeps that table in step with memberships and refuses
+   * the phone's writes to it, so a bootstrap that wrote it would fail its whole upload.
+   */
   it('creates the household for a client that has none', async () => {
+    const userId = someone();
     state.query = fresh();
-    await renderHook(() => useHousehold(someone()));
-    expect(state.transact).toHaveBeenCalledTimes(1);
+    await render(() => useHousehold(userId));
+
+    const [profile] = await test.db.select().from(t.profiles);
+    const [household] = await test.db.select().from(t.households);
+    expect(profile).toMatchObject({ name: 'Me', userId });
+    expect(household.name).toBe('My household');
+    expect(await test.db.select().from(t.householdMembers)).toEqual([
+      expect.objectContaining({ role: 'owner', profileId: profile.id, householdId: household.id }),
+    ]);
+    expect(await test.db.select().from(t.people)).toEqual([
+      expect.objectContaining({ name: 'Me', profileId: profile.id, householdId: household.id }),
+    ]);
+    expect(test.rows('profile_households')).toEqual([]);
+  });
+
+  /**
+   * The household the bootstrap writes must be the one its own query then finds, or every launch
+   * makes another. Runs the hook's real query against what it just wrote.
+   */
+  it('reads back the household it wrote', async () => {
+    const userId = someone();
+    state.query = fresh();
+    const { result, rerender } = await render(() => useHousehold(userId));
+
+    state.query = { data: await state.asked!.execute(), isLoading: false };
+    await rerender();
+
+    const [household] = await test.db.select().from(t.households);
+    expect(result.current.householdId).toBe(household.id);
+    expect(result.current.personId).toBe(test.rows('people')[0].id);
+    expect(households()).toBe(1);
   });
 
   /**
@@ -126,23 +172,22 @@ describe('useHousehold', () => {
     const shared = someone();
     state.query = fresh();
 
-    await renderHook(() => {
+    await render(() => {
       useHousehold(shared);
       useHousehold(shared);
       return null;
     });
 
-    expect(state.transact).toHaveBeenCalledTimes(1);
+    expect(households()).toBe(1);
   });
 
   it('still bootstraps a different identity', async () => {
     state.query = fresh();
-    await renderHook(() => useHousehold(someone()));
-    state.transact.mockClear();
+    await render(() => useHousehold(someone()));
 
     state.query = fresh();
-    await renderHook(() => useHousehold(someone()));
-    expect(state.transact).toHaveBeenCalledTimes(1);
+    await render(() => useHousehold(someone()));
+    expect(households()).toBe(2);
   });
 
   /**
@@ -151,113 +196,100 @@ describe('useHousehold', () => {
    * The write lands before the query reflects it, so there is a window where the bootstrap has
    * already succeeded and `household` is still undefined. Releasing the guard in a `finally` meant
    * the next query update re-entered the effect inside that window, minted a second profile id and
-   * collided with the profile just created — `$user` is unique on `profiles`. Measured on a freshly
-   * cleared browser: one error on first launch, none on any reload after.
+   * collided with the profile just created. Measured on a freshly cleared browser: one error on
+   * first launch, none on any reload after.
    */
   it('does not write a second time while the query catches up', async () => {
     const shared = someone();
     state.query = fresh();
-    const { rerender } = await renderHook(() => useHousehold(shared));
-    expect(state.transact).toHaveBeenCalledTimes(1);
+    const { rerender } = await render(() => useHousehold(shared));
+    expect(households()).toBe(1);
 
     // A new result object still reporting no household: the state that used to re-trigger.
     state.query = fresh();
-    await rerender(undefined);
+    await rerender();
 
-    expect(state.transact).toHaveBeenCalledTimes(1);
+    expect(households()).toBe(1);
   });
 
   /** A failure has to stay retryable, or one dropped connection leaves an account with no home. */
   it('tries again after a failed write', async () => {
     const error = jest.spyOn(console, 'error').mockImplementation(() => {});
-    state.transact.mockImplementation(() => Promise.reject(new Error('offline')));
+    const failing = jest
+      .spyOn(test.db, 'transaction')
+      .mockImplementationOnce(() => Promise.reject(new Error('offline')));
     const retried = someone();
     state.query = fresh();
 
-    const { rerender } = await renderHook(() => useHousehold(retried));
-    expect(state.transact).toHaveBeenCalledTimes(1);
-
-    state.transact.mockImplementation(() => Promise.resolve());
-    state.query = fresh();
-    await rerender(undefined);
-
-    expect(state.transact).toHaveBeenCalledTimes(2);
+    const { rerender } = await render(() => useHousehold(retried));
+    expect(households()).toBe(0);
     expect(error).toHaveBeenCalled();
+
+    failing.mockRestore();
+    state.query = fresh();
+    await rerender();
+
+    expect(households()).toBe(1);
     error.mockRestore();
   });
 
   it('leaves a returning client alone', async () => {
     state.query = settled();
-    const { result } = await renderHook(() => useHousehold(someone()));
-    expect(state.transact).not.toHaveBeenCalled();
+    const { result } = await render(() => useHousehold(someone()));
+    expect(households()).toBe(0);
     expect(result.current.householdId).toBe('h1');
   });
 
   /**
    * THE ONE THAT EXPLAINS THE ERROR ON JARED'S PHONE.
    *
-   * Instant answers from its local store first and reconciles with the server after, so a cold page
-   * load reports `isLoading: false` with an empty result — indistinguishable from "no household".
-   * Writing then meant a device that had had a household for weeks tried to make another one on
-   * every single load, which is why the error appeared on a phone with its lists right behind it.
+   * The local database answers first and sync reconciles after, so a cold load can report an empty
+   * result before the server has spoken — indistinguishable from "no household". Writing then
+   * meant a device that had had a household for weeks tried to make another one on every load.
    */
   it('does not write on a cache-only answer, before the server has spoken', async () => {
     state.status = 'connecting';
     state.query = fresh();
-    await renderHook(() => useHousehold(someone()));
-    expect(state.transact).not.toHaveBeenCalled();
+    await render(() => useHousehold(someone()));
+    expect(households()).toBe(0);
   });
 
   it('writes once the connection reaches authenticated', async () => {
     const late = someone();
-    state.status = 'opened';
+    state.status = 'connecting';
     state.query = fresh();
-    const { rerender } = await renderHook(() => useHousehold(late));
-    expect(state.transact).not.toHaveBeenCalled();
+    const { rerender } = await render(() => useHousehold(late));
+    expect(households()).toBe(0);
 
     state.status = 'authenticated';
     state.query = fresh();
-    await rerender(undefined);
-    expect(state.transact).toHaveBeenCalledTimes(1);
+    await rerender();
+    expect(households()).toBe(1);
   });
 
   /**
    * Repairing a missing household must not rewrite the person doing the repairing.
    *
-   * A profile that exists gets the household link and nothing else: re-running
-   * `update({ name: 'Me' })` would rename somebody who had set their real name, and re-linking
-   * `$user` on a profile that already has it trips the unique attribute.
+   * A profile that exists gets a household, a membership and a person, and is itself left alone:
+   * writing it again would rename somebody who had set their real name back to "Me".
    */
-  it('adds only the household link to a profile that already exists', async () => {
+  it('leaves an existing profile untouched while giving it a household', async () => {
+    const existing = { id: 'p-existing', name: 'Jared', userId: 'u-x', createdAt: new Date() };
+    await test.db.insert(t.profiles).values(existing);
     state.query = {
-      data: { profiles: [{ id: 'p-existing', households: [], onboardedAt: null }] },
+      data: [{ ...existing, householdMemberships: [], personas: [] }],
       isLoading: false,
     };
 
-    await renderHook(() => useHousehold(someone()));
+    await render(() => useHousehold(someone()));
 
-    expect(state.transact).toHaveBeenCalledTimes(1);
-    const [ops] = state.transact.mock.calls[0] as [
-      { id: string; updates: unknown[]; links: unknown[] }[],
-    ];
-
-    expect(ops[0].id).toBe('p-existing');
-    // No `update`, so no name is rewritten; no `$user`, so the unique attribute is left alone.
-    expect(ops[0].updates).toEqual([]);
-    expect(ops[0].links).toEqual([{ households: 'generated-id' }]);
-  });
-
-  it('gives a brand new profile its name and its $user link', async () => {
-    state.query = fresh();
-    const userId = someone();
-
-    await renderHook(() => useHousehold(userId));
-
-    const [ops] = state.transact.mock.calls[0] as [
-      { id: string; updates: unknown[]; links: unknown[] }[],
-    ];
-    expect(ops[0].updates).toEqual([{ name: 'Me', createdAt: expect.any(Date) }]);
-    expect(ops[0].links).toEqual([{ $user: userId }, { households: 'generated-id' }]);
+    expect(await test.db.select().from(t.profiles)).toEqual([
+      expect.objectContaining({ id: 'p-existing', name: 'Jared' }),
+    ]);
+    expect(households()).toBe(1);
+    expect(await test.db.select().from(t.householdMembers)).toEqual([
+      expect.objectContaining({ profileId: 'p-existing' }),
+    ]);
   });
 });
 
@@ -272,27 +304,46 @@ describe('useWorthMoving', () => {
   const guest = { household: 'h-guest', person: 'p-guest' };
 
   it('keeps a handoff whose household has trips', async () => {
-    state.query = { data: { trips: [{ id: 't1' }] }, isLoading: false };
-    const { result } = await renderHook(() => useWorthMoving(guest));
+    state.query = { data: [{ id: 't1' }], isLoading: false };
+    const { result } = await render(() => useWorthMoving(guest));
     expect(result.current).toEqual(guest);
   });
 
   it('drops a handoff whose household is empty', async () => {
-    state.query = { data: { trips: [] }, isLoading: false };
-    const { result } = await renderHook(() => useWorthMoving(guest));
+    state.query = { data: [], isLoading: false };
+    const { result } = await render(() => useWorthMoving(guest));
     expect(result.current).toBeUndefined();
   });
 
   /** Skipping the offer beats recording a phantom one that then has to be cleaned up. */
   it('drops it while the query is still out', async () => {
     state.query = { isLoading: true };
-    const { result } = await renderHook(() => useWorthMoving(guest));
+    const { result } = await render(() => useWorthMoving(guest));
     expect(result.current).toBeUndefined();
   });
 
   it('has nothing to say when this was never a guest', async () => {
-    state.query = { data: { trips: [{ id: 't1' }] }, isLoading: false };
-    const { result } = await renderHook(() => useWorthMoving(undefined));
+    state.query = { data: [{ id: 't1' }], isLoading: false };
+    const { result } = await render(() => useWorthMoving(undefined));
     expect(result.current).toBeUndefined();
+  });
+
+  /** Somebody else's trips are not the guest's: the question is about one household only. */
+  it('asks only about the guest household', async () => {
+    test.clear();
+    const trip = (id: string, householdId: string) => ({
+      id,
+      name: id,
+      status: 'planning',
+      isTemplate: false,
+      householdId,
+      createdAt: new Date(),
+    });
+    await test.db.insert(t.trips).values([trip('t-mine', 'h-signed-in')]);
+    await render(() => useWorthMoving(guest));
+    expect(await state.asked!.execute()).toEqual([]);
+
+    await test.db.insert(t.trips).values([trip('t-guest', 'h-guest')]);
+    expect(await state.asked!.execute()).toEqual([{ id: 't-guest' }]);
   });
 });

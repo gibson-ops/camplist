@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'expo-router';
 import { Pressable, View } from 'react-native';
-import { db } from '../../lib/db';
+import { eq } from 'drizzle-orm';
+import { db, useLive } from '../../lib/db';
+import { peopleQuery, tripsQuery } from '../../lib/queries';
+import * as schema from '../../lib/schema';
 import { useHousehold, useSession } from '../../lib/useSession';
 import { accountInitials } from '../../lib/identity';
 import { onboardingStep, shouldHoldForOnboarding } from '../../lib/onboarding';
@@ -46,21 +49,16 @@ export default function TripsScreen() {
   const [newPerson, setNewPerson] = useState(false);
   const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
 
-  const { data, error } = db.useQuery(
-    householdId
-      ? {
-          // `children` comes along so a trip can be deleted without orphaning kit contents.
-          trips: {
-            $: { where: { householdId } },
-            attendees: {},
-            lists: { items: { children: {} } },
-          },
-          people: { $: { where: { householdId } } },
-          // For the avatar: initials once the account is real, nothing while it isn't.
-          profiles: { $: { where: { id: profileId ?? '' } } },
-        }
+  const tripRows = useLive(householdId ? tripsQuery({ householdId }) : null);
+  const peopleRows = useLive(householdId ? peopleQuery(householdId) : null);
+  // For the avatar: initials once the account is real, nothing while it isn't.
+  const profileRows = useLive(
+    profileId
+      ? db.query.profiles.findMany({ where: eq(schema.profiles.id, profileId), limit: 1 })
       : null,
   );
+  const error = tripRows.error ?? peopleRows.error ?? profileRows.error;
+  const data = { trips: tripRows.data, people: peopleRows.data, profiles: profileRows.data };
 
   // Ordered client-side: sortOrder and createdAt aren't both indexed, and a household's
   // trips and people number in the tens, so there is nothing to gain from a server sort.

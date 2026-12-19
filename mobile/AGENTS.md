@@ -1,8 +1,8 @@
 # Camp List — mobile
 
 Expo / React Native app. `DESIGN.md` and `PRODUCT.md` at the repo root are the design contract;
-`schema.ts` is the data contract; `ROADMAP.md` is where the work is up to and what's
-next. **Read ROADMAP.md first** — it says which of two tracks a piece of work belongs to, and
+`lib/schema.ts` is the data contract (its server twin is `api/src/schema.ts`); `ROADMAP.md` is
+where the work is up to and what's next. **Read ROADMAP.md first** — it says which of two tracks a piece of work belongs to, and
 several things that look like next steps are deliberately parked behind others.
 
 ## Before you say it works
@@ -39,19 +39,29 @@ For anything that changes what the user sees, also drive it on a device. See
   someone "simplifies" a rule away: only consumables gate a kit, kit contents link to their
   parent and never to a list, a collapse override is deleted rather than pinned when it returns
   to the default.
-- `lib/db` is mocked in `lib/trips.test.ts` — it opens a real database and sync connection at
-  import. The logic lives in `lib/dbCore.ts`, which is tested against real SQLite instead
-  (`lib/dbCore.test.ts`); extend that suite when you change how queries or writes map to tables.
+- `lib/db` opens a real database and sync connection at import, so suites mock it — with a real
+  Drizzle database over Node's SQLite (`test/drizzleDb.ts`), not a stub. Assert on the rows a
+  write leaves behind.
 
 ## Layering
 
-- Data goes through `db` from `lib/db.ts` and nothing else. It keeps InstantDB's API
-  (`db.useQuery`, `db.transact`, `db.tx`, `db.auth`) over PowerSync: SQLite on the device,
-  Postgres on the server, a Hono API for auth and uploads (`api/`). Never import
-  `@powersync/*` or open SQLite anywhere else; `lib/dbCore.ts` is where the mapping lives.
-- Queries support what the screens use: equality `where` on attributes, `id`, or an owned
-  link's id (`'$user.id'`), and nested links. Anything else throws, loudly, rather than
-  returning a wrong answer — add it to `dbCore` with a test before a screen relies on it.
+- Data goes through `lib/db.ts` and nothing else. Never import `@powersync/*` or open SQLite
+  anywhere else.
+  - `db` is Drizzle over the phone's SQLite. Write whole rows (`db.insert`, `db.update`,
+    `db.transaction`): the server checks each upload as a row, so a row that arrives in pieces
+    can be refused.
+  - `useLive(query)` keeps a Drizzle query current, takes `null` to skip, and returns empty
+    columns as `undefined`. Shared reads (trips with their lists, people, reflections) live in
+    `lib/queries.ts`.
+  - `session` is sign-in (guest first, then emailed code) and connection status.
+- The phone mirrors Postgres through PowerSync, and a few things differ from Postgres:
+  - Tables are views, so there's no upsert or `ON CONFLICT`. Check, then write.
+  - Foreign keys and unique constraints aren't enforced on the phone; the server enforces them
+    on upload.
+  - Some tables are written only by the server (`profile_households`, `invitations`). The phone
+    reads them and never writes them.
+- A schema change touches both `lib/schema.ts` and `api/src/schema.ts`, plus a migration; see
+  `api/README.md`.
 - Screens import from `design/`, never from a screen-local StyleSheet that invents its own
   colors or sizes.
 - Shared components live in `components/`, NOT under `app/` — expo-router turns every file in

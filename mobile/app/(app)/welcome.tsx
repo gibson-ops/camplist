@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'expo-router';
 import { ActivityIndicator, View } from 'react-native';
-import { db } from '../../lib/db';
+import { useLive } from '../../lib/db';
+import { peopleQuery } from '../../lib/queries';
 import { useHousehold, useSession } from '../../lib/useSession';
 import { addPerson, finishOnboarding, renameHousehold, renamePerson } from '../../lib/trips';
 import { SignInSheet } from '../../components/SignInSheet';
@@ -65,10 +66,7 @@ export default function WelcomeScreen() {
   const [addingPerson, setAddingPerson] = useState(false);
   const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
 
-  const { data } = db.useQuery(householdId ? { people: { $: { where: { householdId } } } } : null);
-  const people = [...(data?.people ?? [])].sort(
-    (a, b) => +new Date(a.createdAt) - +new Date(b.createdAt),
-  );
+  const people = useLive(householdId ? peopleQuery(householdId) : null).data ?? [];
 
   /** Onboarding ends by handing straight off to the first trip, never to an empty home screen. */
   function done() {

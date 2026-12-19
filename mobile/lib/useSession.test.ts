@@ -1,6 +1,11 @@
 // lib/db opens a database and a sync connection at import. Nothing here touches it — these are
 // pure predicates from the same module.
-jest.mock('./db', () => ({ db: { auth: {}, useAuth: () => ({}) }, id: () => 'id' }));
+jest.mock('./db', () => ({
+  db: {},
+  id: () => 'id',
+  session: { auth: {}, useAuth: () => ({ isLoading: false }) },
+  useLive: () => ({ isLoading: false }),
+}));
 
 import { isGuestUser } from './useSession';
 
