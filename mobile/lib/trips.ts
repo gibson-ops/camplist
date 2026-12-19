@@ -494,7 +494,7 @@ export function addSuggestedItems({
  * `dismissedNames`) — an observation rather than a setting nobody wants to maintain.
  *
  * `name` carries it because there is no item to link to. That's the whole reason the field
- * exists; see instant.schema.ts.
+ * exists; see schema.ts.
  */
 export function dismissSuggestion({
   tripId,

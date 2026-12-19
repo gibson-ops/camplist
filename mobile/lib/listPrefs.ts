@@ -1,7 +1,7 @@
 /**
  * Which lists start open on a trip screen, and how an explicit toggle overrides that.
  *
- * Backed by `profiles.listPrefs` (see instant.schema.ts), which stores ONLY the lists the
+ * Backed by `profiles.listPrefs` (see schema.ts), which stores ONLY the lists the
  * user has genuinely toggled. Everything untouched keeps following the default below, so
  * changing that default later doesn't have to fight a database full of stale values.
  *

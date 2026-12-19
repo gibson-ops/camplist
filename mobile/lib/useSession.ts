@@ -15,12 +15,13 @@ import { addPendingMerge } from './trips';
 let creatingGuest = false;
 
 /**
- * Camp List starts logged-out-but-synced: on first launch we silently create an InstantDB
+ * Camp List starts logged-out-but-synced: on first launch we silently create an anonymous
  * GUEST session, so the user can pack a trip before ever seeing an email field. The guest is
  * a real auth identity, so permissions apply normally and data syncs to the cloud.
  *
- * When they later sign in with a new email, Instant keeps the same user id and all of their
- * guest-created data comes with them. No migration step, no local-to-cloud copy.
+ * When they later sign in with a new email, the server hands the guest's profile and households
+ * to the new account, so all of their guest-created data comes with them. No migration step on
+ * the device, no local-to-cloud copy.
  *
  * @returns the session state the router gates on
  */
@@ -56,21 +57,9 @@ export function useSession() {
   };
 }
 
-/**
- * Whether this session is still a guest.
- *
- * Reads `type` FIRST even though `User.isGuest` looks like the obvious field. Instant declares
- * `isGuest: boolean` on the public type but never assigns it — every check inside the SDK is
- * `type === 'guest'` — so trusting the named field silently returns false for every guest alive.
- * That's the sort of bug that doesn't surface until a screen quietly shows the wrong thing to
- * everyone who hasn't signed up.
- *
- * `isGuest` is still consulted second, so this starts working on its own if Instant ever fills
- * the field in.
- */
-export function isGuestUser(user?: { type?: string; isGuest?: boolean } | null): boolean {
-  if (!user) return false;
-  return user.type === 'guest' || user.isGuest === true;
+/** Whether this session is still a guest. No session at all is not a guest. */
+export function isGuestUser(user?: { isGuest?: boolean } | null): boolean {
+  return user?.isGuest === true;
 }
 
 /** Emails a six-digit code. Separate from verifying it so the UI can be two plain steps. */
@@ -81,13 +70,12 @@ export function sendCode(email: string) {
 /**
  * Verifies the code and reports whether anything got left behind.
  *
- * Instant carries a guest's refresh token into this call automatically, so a guest signing in
- * with a NEW email keeps their user id and every trip comes with them — nothing to merge, and
- * that's the common case.
+ * The guest's session rides along on this call, so a guest signing in with a NEW email has their
+ * profile and every trip handed to the new account — nothing to merge, and that's the common case.
  *
- * The other case is the one worth handling. When the email ALREADY has an account, both
- * identities survive: the account becomes theirs and the guest is attached to it as a linked
- * guest. Everything the guest made is still permitted, but it belongs to a household the app
+ * The other case is the one worth handling. When the email ALREADY has an account, the account
+ * becomes theirs and the server grants it access to the guest's households. Everything the guest
+ * made is still readable, but it belongs to a household the app
  * stops showing — so unless somebody writes down where it went, it is gone as far as the user can
  * tell. `created` is what tells the two apart, and the caller has the guest's household id
  * because it asked before the identity changed underneath it.
@@ -241,8 +229,7 @@ export function useHousehold(userId?: string) {
   /**
    * NOT COSMETIC — this is what makes "found nothing" mean anything.
    *
-   * Instant is offline-first, so it answers a query from its local store immediately and reconciles
-   * with the server after. `isLoading` goes false on that FIRST answer, which on a cold page load is
+   * The local database answers a query immediately and sync reconciles with the server after. `isLoading` goes false on that FIRST answer, which on a cold page load is
    * an empty one, and empty is indistinguishable from "this identity has no household". So a device
    * that has had a household for weeks would try to create a second one on every reload — which is
    * exactly the error Jared kept seeing on load, on a phone whose lists were right there behind it.

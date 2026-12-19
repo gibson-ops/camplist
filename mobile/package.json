@@ -6,8 +6,6 @@
     "@expo-google-fonts/source-sans-3": "^0.4.1",
     "@expo/metro-runtime": "~57.0.7",
     "@expo/ui": "~57.0.10",
-    "@instantdb/react": "^1.0.52",
-    "@instantdb/react-native": "^1.0.52",
     "@op-engineering/op-sqlite": "18.2.5",
     "@powersync/adapter-sql-js": "0.0.28",
     "@powersync/react-native": "2.4.1",

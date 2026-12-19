@@ -1,6 +1,6 @@
 import type { ExpoConfig } from 'expo/config';
 
-// Clerk and Instant read these at RUNTIME, so build-time env vars alone aren't enough —
+// The app reads its server URLs at RUNTIME, so build-time env vars alone aren't enough —
 // they have to be re-declared under `extra` (same gotcha Legacy Made hit).
 const IS_PROD = process.env.APP_VARIANT === 'production';
 
@@ -78,9 +78,10 @@ const config: ExpoConfig = {
     typedRoutes: true,
   },
   extra: {
-    // Falls back to the dev app id so an EAS build without env vars configured still runs.
-    // This value is public by design (see instant.perms.ts) — it is not a secret.
-    instantAppId: process.env.EXPO_PUBLIC_INSTANT_APP_ID ?? '6eaf2c74-0277-43e6-a105-c642e76778a8',
+    // The API (auth + uploads) and the PowerSync service. Both default to the dev stack on finn;
+    // a release build sets them in eas.json. Public by design: neither is a secret.
+    apiUrl: process.env.EXPO_PUBLIC_API_URL ?? 'https://cl-api-powersync.argo.gibsonops.com',
+    syncUrl: process.env.EXPO_PUBLIC_SYNC_URL ?? 'https://cl-sync-powersync.argo.gibsonops.com',
     eas: {
       // Filled in by `eas init`; kept here so the config shape is obvious.
       projectId: process.env.EAS_PROJECT_ID,

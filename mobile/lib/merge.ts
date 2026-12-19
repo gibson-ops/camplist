@@ -3,17 +3,16 @@
  *
  * The case this exists for: you packed two real trips before ever seeing an email field — which
  * is the whole point of the login-free start — and then signed in with an address that already
- * had an account, because you'd used the app on your phone. Instant keeps both identities: the
- * account becomes yours and the guest is attached to it as a linked guest. Your trips are still
- * there and still permitted, but they belong to a household the app no longer shows.
+ * had an account, because you'd used the app on your phone. The account becomes yours and the
+ * server grants it access to the guest's households. Your trips are still there and still
+ * readable, but they belong to a household the app no longer shows.
  *
  * Without this they're gone as far as anyone can tell, which is the single worst thing a
  * login-free start could lead to. Offering the guest start and then eating what people made with
  * it would be worse than never offering it.
  *
- * NO SERVER NEEDED. `instant.perms.ts` already grants the signed-in user access to a linked
- * guest's household — that clause was written for exactly this — so the move is an ordinary
- * client transaction.
+ * NO SPECIAL SERVER JOB. Sign-in already granted the account access to the guest's households
+ * (see `household_access` in the API), so the move is an ordinary client transaction.
  */
 
 /**

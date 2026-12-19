@@ -13,7 +13,7 @@ import type { ItemSeed } from './itemSeeds';
  * A reflection is a DISAMBIGUATION, not a journal. The app finishes every trip holding one fact
  * it can't interpret — items that were on the list and never got ticked — and that fact means
  * four different things, two of which point the opposite way from the other two. See
- * `instant.schema.ts`.
+ * `schema.ts`.
  */
 
 /** A stored reflection, as it comes back from the query. */

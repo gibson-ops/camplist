@@ -1,7 +1,7 @@
 # Camp List — mobile
 
 Expo / React Native app. `DESIGN.md` and `PRODUCT.md` at the repo root are the design contract;
-`instant.schema.ts` is the data contract; `ROADMAP.md` is where the work is up to and what's
+`schema.ts` is the data contract; `ROADMAP.md` is where the work is up to and what's
 next. **Read ROADMAP.md first** — it says which of two tracks a piece of work belongs to, and
 several things that look like next steps are deliberately parked behind others.
 
@@ -39,14 +39,19 @@ For anything that changes what the user sees, also drive it on a device. See
   someone "simplifies" a rule away: only consumables gate a kit, kit contents link to their
   parent and never to a list, a collapse override is deleted rather than pinned when it returns
   to the default.
-- `lib/db` is mocked in `lib/trips.test.ts` — it throws at import without an app id, and would
-  otherwise open a real socket.
+- `lib/db` is mocked in `lib/trips.test.ts` — it opens a real database and sync connection at
+  import. The logic lives in `lib/dbCore.ts`, which is tested against real SQLite instead
+  (`lib/dbCore.test.ts`); extend that suite when you change how queries or writes map to tables.
 
 ## Layering
 
-- `lib/db.ts` is the ONLY module that imports an InstantDB SDK. Metro swaps in `db.web.ts` for
-  web, which is what keeps first-class web support a one-file change. Never import
-  `@instantdb/react-native` anywhere else.
+- Data goes through `db` from `lib/db.ts` and nothing else. It keeps InstantDB's API
+  (`db.useQuery`, `db.transact`, `db.tx`, `db.auth`) over PowerSync: SQLite on the device,
+  Postgres on the server, a Hono API for auth and uploads (`api/`). Never import
+  `@powersync/*` or open SQLite anywhere else; `lib/dbCore.ts` is where the mapping lives.
+- Queries support what the screens use: equality `where` on attributes, `id`, or an owned
+  link's id (`'$user.id'`), and nested links. Anything else throws, loudly, rather than
+  returning a wrong answer — add it to `dbCore` with a test before a screen relies on it.
 - Screens import from `design/`, never from a screen-local StyleSheet that invents its own
   colors or sizes.
 - Shared components live in `components/`, NOT under `app/` — expo-router turns every file in

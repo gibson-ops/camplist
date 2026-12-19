@@ -34,8 +34,8 @@ export default function MergeScreen() {
   /**
    * Everything in the stranded household.
    *
-   * Readable because `instant.perms.ts` grants access through the linked-guest clause — the same
-   * clause that makes this whole feature a client transaction rather than a server job.
+   * Readable because sign-in granted this account access to the guest's households — the same
+   * grant that makes this whole feature a client transaction rather than a server job.
    */
   const { data, isLoading } = db.useQuery(
     strandedId

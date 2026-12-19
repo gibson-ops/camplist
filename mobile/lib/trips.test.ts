@@ -1,5 +1,5 @@
 /**
- * These assert the SHAPE of what gets written, not that InstantDB works.
+ * These assert the SHAPE of what gets written, not that sync works.
  *
  * The shapes are load-bearing and invisible at the call site: a kit's contents must link to
  * their parent and never to a list, or forty kitchen utensils spill onto the trip screen; a
@@ -13,7 +13,7 @@
 const transacts: unknown[][] = [];
 
 jest.mock('./db', () => {
-  /** Mirrors Instant's chainable proxy: tx.<entity>[<id>].update({}).link({}) */
+  /** Mirrors lib/db's chainable proxy: tx.<entity>[<id>].update({}).link({}) */
   const makeChunk = (entity: string, entityId: string) => {
     const ops: Record<string, unknown>[] = [];
     const chunk = {

@@ -1,29 +1,13 @@
-// lib/db throws at import time without EXPO_PUBLIC_INSTANT_APP_ID, and would open a real socket
-// if it didn't. Nothing here touches it — these are pure predicates from the same module.
+// lib/db opens a database and a sync connection at import. Nothing here touches it — these are
+// pure predicates from the same module.
 jest.mock('./db', () => ({ db: { auth: {}, useAuth: () => ({}) }, id: () => 'id' }));
 
 import { isGuestUser } from './useSession';
 
 describe('isGuestUser', () => {
-  /**
-   * The reason this function exists rather than reading `user.isGuest` at the call site.
-   *
-   * Instant declares `isGuest: boolean` on its public User type and never assigns it — every
-   * check inside the SDK is `type === 'guest'`. So the obvious field is always undefined, and
-   * every guest alive reads as signed up. That's invisible until a screen quietly shows the
-   * wrong thing to everyone who hasn't made an account.
-   */
-  it('reads the field Instant actually sets, not the one it documents', () => {
-    expect(isGuestUser({ type: 'guest' })).toBe(true);
-  });
-
-  it('still works if Instant ever starts filling in isGuest', () => {
+  it('is true for a guest and false for a real account', () => {
     expect(isGuestUser({ isGuest: true })).toBe(true);
-  });
-
-  it('is false for a real account', () => {
-    expect(isGuestUser({ type: 'user' })).toBe(false);
-    expect(isGuestUser({ type: 'user', isGuest: false })).toBe(false);
+    expect(isGuestUser({ isGuest: false })).toBe(false);
   });
 
   it('is false when there is no session at all', () => {

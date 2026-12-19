@@ -6,7 +6,7 @@ import { Briefcase, Check } from 'lucide-react-native';
 import { useTheme } from '../ThemeProvider';
 import { icon } from '../tokens';
 
-/** Packing progress. Mirrors `items.state` in instant.schema.ts. */
+/** Packing progress. Mirrors `items.state` in schema.ts. */
 export type PackState = 'unpacked' | 'packed' | 'loaded';
 
 const FILLED: Record<PackState, boolean> = { unpacked: false, packed: true, loaded: true };

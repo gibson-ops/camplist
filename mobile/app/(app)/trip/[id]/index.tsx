@@ -519,7 +519,7 @@ export default function TripScreen() {
                       state={item.state as PackState}
                       note={item.note}
                       qty={item.qty}
-                      // `sharing` only disambiguates on the shared list; see instant.schema.ts.
+                      // `sharing` only disambiguates on the shared list; see schema.ts.
                       each={!list.owner && item.sharing === 'each'}
                       onAdvance={() => advanceItem(item.id, item.state as PackState)}
                       onPress={() =>

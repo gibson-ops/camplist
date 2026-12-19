@@ -1,37 +1,33 @@
-import 'react-native-get-random-values';
-import { init, id, i, type InstaQLEntity } from '@instantdb/react-native';
+import { NativeModules } from 'react-native';
 import Constants from 'expo-constants';
-import schema, { type AppSchema } from '../../instant.schema';
+import { SQLJSOpenFactory } from '@powersync/adapter-sql-js';
+import { PowerSyncDatabase } from '@powersync/react-native';
+import type { AppSchema } from '../../schema';
+import { createDb, id, powersyncSchema } from './dbCore';
 
 /**
- * The ONLY module that imports an InstantDB SDK.
+ * The ONLY module that constructs the database. Everything else imports `db` and `id` from here.
  *
- * Instant ships a different package per platform (`@instantdb/react-native` here,
- * `@instantdb/react` in db.web.ts), so everything else in the app imports `db`, `id`, and
- * types from this module. Metro picks the `.web.ts` variant automatically when bundling for
- * web, which keeps first-class web support a one-file swap instead of a migration.
+ * `db.web.ts` is the browser's variant, which Metro picks automatically when bundling for web.
  *
- * Corollary: never `import { ... } from '@instantdb/react-native'` anywhere else.
+ * Storage: a real SQLite file through op-sqlite, which survives killing the app. A build made
+ * before op-sqlite was added has no native module, so it falls back to SQL.js in memory rather
+ * than crashing — handy for an old dev client, never what a release ships.
  */
+const hasNativeSqlite = NativeModules.OPSQLite != null;
+const DB_FILENAME = 'camplist.db';
+const schema = powersyncSchema();
 
-export const INSTANT_APP_ID = Constants.expoConfig?.extra?.instantAppId as string | undefined;
+const powersync = hasNativeSqlite
+  ? new PowerSyncDatabase({ schema, database: { dbFilename: DB_FILENAME } })
+  : new PowerSyncDatabase({ schema, factory: new SQLJSOpenFactory({ dbFilename: DB_FILENAME }) });
 
-if (!INSTANT_APP_ID) {
-  throw new Error(
-    'Missing EXPO_PUBLIC_INSTANT_APP_ID — copy mobile/.env.example to mobile/.env and fill it in.',
-  );
-}
+const extra = Constants.expoConfig?.extra ?? {};
 
-/**
- * Offline-first by default: the React Native SDK persists to AsyncStorage, resolves queries
- * against the local cache, and buffers transactions until the device reconnects. No extra
- * configuration is needed to keep working with no signal.
- */
-export const db = init({
-  appId: INSTANT_APP_ID,
-  schema,
-  useDateObjects: true,
+export const db = createDb(powersync, {
+  api: extra.apiUrl as string,
+  sync: extra.syncUrl as string,
 });
 
-export { id, i };
-export type { AppSchema, InstaQLEntity };
+export { id };
+export type { AppSchema };

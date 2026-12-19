@@ -1,4 +1,4 @@
-// Metro config for a monorepo: the app lives in mobile/ but shares instant.schema.ts
+// Metro config for a monorepo: the app lives in mobile/ but shares schema.ts
 // (and later the engine's types) from the workspace root.
 const { getDefaultConfig } = require('expo/metro-config');
 const path = require('path');
@@ -8,7 +8,7 @@ const workspaceRoot = path.resolve(projectRoot, '..');
 
 const config = getDefaultConfig(projectRoot);
 
-// 1. Watch the whole workspace so edits to instant.schema.ts trigger a reload.
+// 1. Watch the whole workspace so edits to schema.ts trigger a reload.
 config.watchFolders = [workspaceRoot];
 
 // 2. Resolve modules from the app first, then the hoisted workspace root.

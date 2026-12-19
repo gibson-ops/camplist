@@ -3,11 +3,11 @@
  *
  * Pinned to the `android` preset rather than `universal`: running every suite three times
  * (ios/android/web) triples the wall clock, and what's worth testing here — packing state,
- * kit gating, collapse rules — is platform-agnostic. The web fork of the data layer
- * (lib/db.web.ts) is a one-file swap Metro resolves, not logic worth a third pass.
+ * kit gating, collapse rules — is platform-agnostic.
  *
- * Nothing here touches the network. `lib/db` is the only module importing an Instant SDK, and
- * suites that need it mock it (see lib/trips.test.ts).
+ * Nothing here touches the network. `lib/db` is the only module that opens the database and
+ * the sync connection, and suites that need it mock it (see lib/trips.test.ts). `lib/dbCore`
+ * holds the logic and is tested against real SQLite (lib/dbCore.test.ts).
  */
 const preset = require('jest-expo/android/jest-preset.js');
 

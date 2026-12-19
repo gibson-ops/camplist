@@ -1,11 +1,14 @@
-// Camp List — InstantDB schema (shared source of truth for mobile, web, and engine).
+// Camp List — the data model (shared source of truth for the app, the API, and the sync config).
+//
+// Written in the small builder language in schemaDsl.ts, which also says how each entity, attribute
+// and link is stored in Postgres and on the phone.
 //
 // Model in one breath:
 //   household → people + trips → lists → items, with reusable kits and post-trip reflections.
 //
 // Tenancy:
 //   • A HOUSEHOLD is the sharing unit (Jared + Brooke + Walker). Everything is scoped to one.
-//   • A PROFILE is a login (Clerk-backed). A PERSON is who an item is FOR — Walker is a person
+//   • A PROFILE is a login (a Better Auth user, guest or signed in). A PERSON is who an item is FOR — Walker is a person
 //     with no login, so people are deliberately NOT the same thing as profiles.
 //   • Every household-scoped record carries a denormalized `householdId` string so the CEL
 //     permission rules can check membership without a multi-hop graph walk, and a denormalized
@@ -25,11 +28,11 @@
 //   • items.assignees survives for the narrower case ("each of the adults"), but it is a
 //     refinement of a shared item, not the primary way the app answers "whose is this".
 
-import { i } from '@instantdb/core';
+import { i } from './schemaDsl';
 
 const _schema = i.schema({
   entities: {
-    // --- system entities (InstantDB built-ins; must be declared for links to validate) ---
+    // --- identity providers' entities: declared so links can name them, never stored as tables ---
     $files: i.entity({
       path: i.string().unique().indexed(),
       url: i.string(),
@@ -61,7 +64,7 @@ const _schema = i.schema({
        * Household ids this account left behind as a guest, waiting to be merged in: `string[]`.
        *
        * Written when someone who packed trips as a guest signs in with an email that ALREADY has
-       * an account. Instant keeps both identities — the account becomes theirs and the guest is
+       * an account. Both identities survive — the account becomes theirs and the guest is
        * attached as a linked guest — so the guest's trips are still permitted but belong to a
        * household the app no longer shows. Without a note of where they went they are, as far as
        * anyone can tell, gone.
@@ -517,9 +520,7 @@ const _schema = i.schema({
   },
 });
 
-// Typed export (per InstantDB's convention).
-type _AppSchema = typeof _schema;
-interface AppSchema extends _AppSchema {}
+type AppSchema = typeof _schema;
 const schema: AppSchema = _schema;
 
 export type { AppSchema };
