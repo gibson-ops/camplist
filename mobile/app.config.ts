@@ -84,6 +84,8 @@ const config: ExpoConfig = {
         dark: { backgroundColor: '#0a0b0c' }, // basalt
       },
     ],
+    // Android drops a dead connection in seconds rather than minutes; see the file.
+    './plugins/withHttpKeepalive',
   ],
   experiments: {
     typedRoutes: true,

@@ -30,6 +30,7 @@ type Session = { token: string; user: User };
 export type ConnectionStatus = 'connecting' | 'authenticated' | 'closed';
 
 const SESSION_KEY = 'camplist.session';
+const REQUEST_TIMEOUT_MS = 15_000;
 
 /** SecureStore on the phone; the browser has no keychain, so web keeps it in local storage. */
 const storage =
@@ -60,23 +61,37 @@ export function createSession(
     authListeners.forEach((l) => l());
   };
 
+  /**
+   * Calls the API, giving up after `REQUEST_TIMEOUT_MS`.
+   *
+   * The timeout matters for sync: Android's HTTP client has none by default, so a request sent
+   * just as the network comes back can wait forever. An upload waiting forever holds PowerSync's
+   * upload lock, and every later reconnect then stalls behind it with offline edits unsent.
+   */
   async function api<T>(path: string, init: RequestInit & { token?: string } = {}): Promise<T> {
     const { token, ...rest } = init;
-    const res = await fetch(`${urls.api}${path}`, {
-      ...rest,
-      headers: {
-        'content-type': 'application/json',
-        ...(token ? { authorization: `Bearer ${token}` } : {}),
-        ...rest.headers,
-      },
-    });
-    if (!res.ok) {
-      const body = await res.text().catch(() => '');
-      throw Object.assign(new Error(`${path} failed (${res.status}) ${body}`), {
-        status: res.status,
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), REQUEST_TIMEOUT_MS);
+    try {
+      const res = await fetch(`${urls.api}${path}`, {
+        ...rest,
+        signal: abort.signal,
+        headers: {
+          'content-type': 'application/json',
+          ...(token ? { authorization: `Bearer ${token}` } : {}),
+          ...rest.headers,
+        },
       });
+      if (!res.ok) {
+        const body = await res.text().catch(() => '');
+        throw Object.assign(new Error(`${path} failed (${res.status}) ${body}`), {
+          status: res.status,
+        });
+      }
+      return (await res.json()) as T;
+    } finally {
+      clearTimeout(timer);
     }
-    return res.json() as Promise<T>;
   }
 
   const connector: PowerSyncBackendConnector = {
