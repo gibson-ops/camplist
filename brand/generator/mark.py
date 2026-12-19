@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The Camp List mark.
+"""The Camplist mark.
 
 A square window onto a contour field. Three contours cross the whole tile and a
 vertical slice is cut through them; the packing-list controls sit in the slice.

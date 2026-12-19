@@ -16,7 +16,7 @@
   THE TEMPLATE'S `%LANG_ISO_CODE%` AND `%WEB_TITLE%` PLACEHOLDERS ARE SPELLED OUT INSTEAD. The dev
   server appends the bundle script but does NOT substitute them, so a placeholder here renders
   literally in the tab — measured, not assumed. Spelled out, dev and `expo export` agree, and the
-  title is "Camp List" rather than app.config's "Camp List (Dev)" because on web there is only one
+  title is "Camplist" rather than app.config's "Camplist (Dev)" because on web there is only one
   build and this string is what a browser tab and a bookmark show.
 
   THE VIEWPORT LINE IS UNCHANGED, DELIBERATELY. `lib/webChrome.ts` appends
@@ -31,7 +31,7 @@
     <meta charset="utf-8" />
     <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
     <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
-    <title>Camp List</title>
+    <title>Camplist</title>
 
     <!--
       WHAT MAKES IT INSTALLABLE. Without these, "Add to Home Screen" saved a screenshot of the page
@@ -97,7 +97,7 @@
     />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-title" content="Camp List" />
+    <meta name="apple-mobile-web-app-title" content="Camplist" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black" />
 
     <!--
@@ -210,7 +210,7 @@
     <div id="camplist-splash">
       <picture>
         <source srcset="/brand/wordmark-light.svg" media="(prefers-color-scheme: light)" />
-        <img src="/brand/wordmark-dark.svg" alt="Camp List" width="242" height="66" />
+        <img src="/brand/wordmark-dark.svg" alt="Camplist" width="242" height="66" />
       </picture>
       <!--
         Appears only if the wait turns into a wait. A logo sitting still for four seconds looks

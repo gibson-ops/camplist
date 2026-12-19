@@ -1,4 +1,4 @@
-# Camp List — mobile
+# Camplist — mobile
 
 Expo / React Native app. `DESIGN.md` and `PRODUCT.md` at the repo root are the design contract;
 `lib/schema.ts` is the data contract (its server twin is `api/src/schema.ts`); `ROADMAP.md` is

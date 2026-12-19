@@ -151,7 +151,7 @@ overloading the axis muddies what it means.
 sleeping arrangement rather than the item means the double bag, the double mattress and the
 two-person tent all fall out of one answer instead of three item-by-item corrections.
 
-Camp List-native, knowable at trip time, and it decides a whole class of gear at once.
+Camplist-native, knowable at trip time, and it decides a whole class of gear at once.
 
 ---
 

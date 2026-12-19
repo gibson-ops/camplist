@@ -81,7 +81,7 @@ function useVisibleHeight(enabled: boolean) {
  *
  *     ...(isDark && { backgroundColor: '#000' })
  *
- * Camp List's dark background is `basalt` #0a0b0c. A #000 sheet on top of it is about 1.05:1 — no
+ * Camplist's dark background is `basalt` #0a0b0c. A #000 sheet on top of it is about 1.05:1 — no
  * visible edge — and it is inverted besides: a sheet is the one FLOATING layer in this app
  * (DESIGN.md, The Flat Field Rule) so it has to be LIGHTER than the field, not darker. iOS and
  * Android both get this right on their own, with genuinely elevated system material. This fork

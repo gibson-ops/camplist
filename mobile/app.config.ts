@@ -5,7 +5,7 @@ import type { ExpoConfig } from 'expo/config';
 const IS_PROD = process.env.APP_VARIANT === 'production';
 
 const config: ExpoConfig = {
-  name: IS_PROD ? 'Camp List' : 'Camp List (Dev)',
+  name: IS_PROD ? 'Camplist' : 'Camplist (Dev)',
   slug: 'camplist',
   scheme: 'camplist',
   version: '0.1.0',

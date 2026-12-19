@@ -20,8 +20,8 @@ describe('Wordmark', () => {
   });
 
   /** It replaced a screen title, so it has to announce as one. */
-  it('announces as a header named Camp List', async () => {
+  it('announces as a header named Camplist', async () => {
     const { getByLabelText } = await renderWithTheme(<Wordmark />);
-    expect(getByLabelText('Camp List')).toBeTruthy();
+    expect(getByLabelText('Camplist')).toBeTruthy();
   });
 });

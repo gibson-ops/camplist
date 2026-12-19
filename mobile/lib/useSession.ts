@@ -17,7 +17,7 @@ import { addPendingMerge } from './trips';
 let creatingGuest = false;
 
 /**
- * Camp List starts logged-out-but-synced: on first launch we silently create an anonymous
+ * Camplist starts logged-out-but-synced: on first launch we silently create an anonymous
  * GUEST session, so the user can pack a trip before ever seeing an email field. The guest is
  * a real auth identity, so permissions apply normally and data syncs to the cloud.
  *

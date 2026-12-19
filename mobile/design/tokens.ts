@@ -1,5 +1,5 @@
 /**
- * Camp List design tokens. See DESIGN.md for the reasoning behind every value here.
+ * Camplist design tokens. See DESIGN.md for the reasoning behind every value here.
  *
  * Canonical color space is OKLCH (kept in the comments); the hex values are the sRGB
  * conversions actually used at runtime. Contrast ratios noted below were measured, not

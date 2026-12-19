@@ -35,7 +35,7 @@ def sheet_directions():
     rowh = 250
     top = 140
     s = svg_header(W, H, BASALT)
-    s += text(60, 74, "Camp List", 34, BONE, 800, -0.5)
+    s += text(60, 74, "Camplist", 34, BONE, 800, -0.5)
     s += text(60, 110, "Four directions for the mark. Judge them small; the icon is the hard case.", 19, ASH, 400)
     s += f'<line x1="60" y1="128" x2="{W-60}" y2="128" stroke="{RAISED}" stroke-width="1"/>'
 

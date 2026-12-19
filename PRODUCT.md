@@ -36,7 +36,7 @@ and get a little better at it every trip._
 
 ## Product Purpose
 
-Camp List turns packing from a memory exercise into an accumulating asset. Each trip's list
+Camplist turns packing from a memory exercise into an accumulating asset. Each trip's list
 is built from previous trips, refined by what actually got used, and improved by notes
 captured while the lessons are still fresh.
 

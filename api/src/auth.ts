@@ -1,5 +1,5 @@
 /**
- * Better Auth for Camp List.
+ * Better Auth for Camplist.
  *
  * - anonymous: a guest account on first launch, so data syncs before anyone signs in
  *   (the promise InstantDB's signInAsGuest made).
@@ -19,7 +19,7 @@ export const SYNC_URL = process.env.SYNC_URL ?? 'https://cl-sync-powersync.argo.
 const IS_PRODUCTION = process.env.NODE_ENV === 'production';
 
 const RESEND_API_KEY = process.env.RESEND_API_KEY;
-const EMAIL_FROM = process.env.EMAIL_FROM ?? 'Camp List <camplist@mail.gibson.run>';
+const EMAIL_FROM = process.env.EMAIL_FROM ?? 'Camplist <camplist@mail.gibson.run>';
 
 if (IS_PRODUCTION && (!process.env.BETTER_AUTH_SECRET || !RESEND_API_KEY)) {
   throw new Error('BETTER_AUTH_SECRET and RESEND_API_KEY are required in production.');
@@ -44,8 +44,8 @@ async function sendCode(email: string, otp: string) {
     body: JSON.stringify({
       from: EMAIL_FROM,
       to: [email],
-      subject: `${otp} is your Camp List code`,
-      text: `Your Camp List sign-in code is ${otp}.\n\nIt expires in 5 minutes. If you didn't ask for it, you can ignore this email.`,
+      subject: `${otp} is your Camplist code`,
+      text: `Your Camplist sign-in code is ${otp}.\n\nIt expires in 5 minutes. If you didn't ask for it, you can ignore this email.`,
     }),
   });
   if (!res.ok) throw new Error(`Resend refused the email (${res.status}): ${await res.text()}`);

@@ -1,5 +1,5 @@
 /**
- * Camp List's data model as the phone stores it: Drizzle tables over PowerSync's SQLite.
+ * Camplist's data model as the phone stores it: Drizzle tables over PowerSync's SQLite.
  *
  * The server's Postgres schema (`api/src/schema.ts`) is the source of truth for tables and
  * columns, and a test in `api/` fails if the two drift. What things MEAN is documented here,

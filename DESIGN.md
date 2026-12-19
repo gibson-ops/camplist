@@ -1,5 +1,5 @@
 ---
-name: Camp List
+name: Camplist
 description: Trip-scoped packing lists that get smarter every trip
 colors:
   signal: '#ffbb1b'
@@ -113,7 +113,7 @@ components:
     padding: '16px 16px 8px'
 ---
 
-# Design System: Camp List
+# Design System: Camplist
 
 ## 1. Overview
 
@@ -124,7 +124,7 @@ snow. It is read at a glance from six feet away by someone carrying something he
 no decoration, because decoration would be one more thing to fade. Every part of it is
 either information or the structure holding information up. That is the standard here.
 
-Camp List is a field instrument, not an app that happens to be about camping. It is dense on
+Camplist is a field instrument, not an app that happens to be about camping. It is dense on
 purpose: a packing list you cannot see is not doing its job, so the screen never spends space
 on breathing room that could be showing the next four items. Rows are 44pt and edge-to-edge,
 and content sits 16pt from the screen edge — never 32pt, which is what happens when a group
@@ -375,7 +375,7 @@ rests on:
 
 ### Cards / Containers
 
-Camp List does not use cards. Content is organized into full-bleed grouped lists separated by
+Camplist does not use cards. Content is organized into full-bleed grouped lists separated by
 section headers, which is denser, scans faster, and avoids the nested-card trap entirely.
 
 - **Row grouping:** Consecutive rows share one Slate Stone surface with 1px Cairn dividers

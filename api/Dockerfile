@@ -1,4 +1,4 @@
-# Camp List API.
+# Camplist API.
 #   docker build -f api/Dockerfile .
 # Railway: set the service's Dockerfile path to api/Dockerfile, root directory to the repo root,
 # and the pre-deploy command to `npm run migrate`.

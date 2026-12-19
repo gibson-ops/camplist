@@ -1,4 +1,4 @@
-# Camp List — setup
+# Camplist — setup
 
 The backend is Postgres + PowerSync + a small API, all runnable on finn. Backend details
 (endpoints, env vars, Railway + Neon) are in [api/README.md](../api/README.md).
@@ -23,7 +23,7 @@ so it's usable immediately and still syncs.
 
 ## Auth model
 
-Camp List is login-free to start:
+Camplist is login-free to start:
 
 1. First launch signs in anonymously (Better Auth's anonymous plugin). The guest is a real
    user, so the API's upload checks and PowerSync's sync streams apply normally.

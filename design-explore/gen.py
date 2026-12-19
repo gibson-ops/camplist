@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Camp List logo exploration generator.
+"""Camplist logo exploration generator.
 
 Emits SVG masters for four mark directions, plus home-screen and small-size
 test compositions, then (via run_resvg in build.sh) rasterizes to PNG.
@@ -112,7 +112,7 @@ def mark_manifest(C):
 MARKS = {
     "blaze":     ("The Blaze",     "Offset trail-turn marker. Pure wayfinding: the route continues.", mark_blaze),
     "cairn":     ("The Cairn",     "Stacked stones, amber crown. Knowledge that accumulates every trip.", mark_cairn),
-    "carabiner": ("The Carabiner", "Gear, and the C of Camp List. A closed loop: nothing left behind.", mark_carabiner),
+    "carabiner": ("The Carabiner", "Gear, and the C of Camplist. A closed loop: nothing left behind.", mark_carabiner),
     "manifest":  ("The Manifest",  "The item row distilled. A sibling to the Lucide set in-app.", mark_manifest),
 }
 

@@ -4,7 +4,7 @@ import { Text } from './Text';
 import { Chevron } from './Chevron';
 
 /**
- * Separates grouped rows. Camp List uses full-bleed grouped lists instead of cards, so this
+ * Separates grouped rows. Camplist uses full-bleed grouped lists instead of cards, so this
  * header is what carries structure: it sits on the app background, not on a surface.
  *
  * Passing `expanded` makes it a disclosure control for the group beneath it. That is how a

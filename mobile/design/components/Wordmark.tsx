@@ -33,7 +33,7 @@ export function Wordmark({ height }: { height?: number }) {
   // props to the native view, so a screen reader would otherwise meet artwork
   // where a screen title used to be. The product name stays two words when spoken.
   return (
-    <View accessible accessibilityRole="header" accessibilityLabel="Camp List">
+    <View accessible accessibilityRole="header" accessibilityLabel="Camplist">
       <SvgXml xml={xml} width={h * WORDMARK_ASPECT} height={h} />
     </View>
   );

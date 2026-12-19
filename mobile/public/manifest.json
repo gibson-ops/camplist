@@ -1,6 +1,6 @@
 {
-  "name": "Camp List",
-  "short_name": "Camp List",
+  "name": "Camplist",
+  "short_name": "Camplist",
   "description": "A packing list that gets better every trip.",
   "id": "/",
   "start_url": "/",

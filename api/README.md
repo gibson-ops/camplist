@@ -1,4 +1,4 @@
-# Camp List API and sync
+# Camplist API and sync
 
 Two services sit behind the app:
 
@@ -70,7 +70,7 @@ The timestamp form is what sync config edition 3 sends; the test in `test/upload
 | `DATABASE_URL`       | yes                    | `postgresql://postgres:dev@localhost:5440/camplist`           |
 | `BETTER_AUTH_SECRET` | yes                    | a fixed dev string                                            |
 | `RESEND_API_KEY`     | yes                    | unset: codes go to stdout and `/dev/last-code`                |
-| `EMAIL_FROM`         | no                     | `Camp List <camplist@mail.gibson.run>`                        |
+| `EMAIL_FROM`         | no                     | `Camplist <camplist@mail.gibson.run>`                         |
 | `API_URL`            | yes                    | `https://cl-api-powersync.argo.gibsonops.com` (JWT issuer)    |
 | `SYNC_URL`           | yes                    | `https://cl-sync-powersync.argo.gibsonops.com` (JWT audience) |
 | `WEB_ORIGINS`        | for a web build        | `https://cl-metro-powersync.argo.gibsonops.com` (comma list)  |

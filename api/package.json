@@ -2,7 +2,7 @@
   "name": "camplist-api",
   "private": true,
   "type": "module",
-  "description": "Camp List API: Better Auth (guests, email codes, JWTs for PowerSync) and the endpoint that applies queued writes",
+  "description": "Camplist API: Better Auth (guests, email codes, JWTs for PowerSync) and the endpoint that applies queued writes",
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "start": "tsx src/index.ts",

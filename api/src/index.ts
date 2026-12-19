@@ -1,5 +1,5 @@
 /**
- * Camp List API: sign-in for the app, and the endpoint PowerSync's upload queue calls.
+ * Camplist API: sign-in for the app, and the endpoint PowerSync's upload queue calls.
  *
  * Reads never come here: they stream from Postgres to each phone through the PowerSync service.
  *

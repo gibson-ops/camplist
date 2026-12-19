@@ -1,8 +1,8 @@
-# Camp List
+# Camplist
 
 Trip-scoped packing lists that get smarter every trip. iOS first, then Android, then web.
 
-The core bet: most packing apps make you build a list from scratch every time. Camp List
+The core bet: most packing apps make you build a list from scratch every time. Camplist
 builds each trip from the last one, learns from what you actually used, and nags you about
 the things you always forget.
 

@@ -1,4 +1,4 @@
-# The PowerSync service with Camp List's config baked in. Build context: this directory.
+# The PowerSync service with Camplist's config baked in. Build context: this directory.
 # Always on: it holds Postgres's replication stream open, so it cannot sleep (see api/README.md).
 FROM journeyapps/powersync-service:1.31.1
 COPY service.yaml sync-config.yaml /config/

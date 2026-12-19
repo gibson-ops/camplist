@@ -9,7 +9,7 @@ Branch: `rebuild/expo-instantdb-clerk` (despite the name, Clerk is out — Insta
 
 ## Where we are
 
-**Track A is done. The loop closes.** Camp List describes a trip, suggests a list from what this
+**Track A is done. The loop closes.** Camplist describes a trip, suggests a list from what this
 household actually packed on trips like it, learns what happened afterwards, and leads the next
 trip with what got forgotten. Every part of that runs offline, single-user, today.
 
@@ -212,7 +212,7 @@ would be a later pass that restricts — no rework created by skipping them now.
   list it implies everyone benefits; on a person's list the other person's list wants a duplicate.
 
   The real-world concept underneath is sleeping arrangements — who shares a tent, a mattress, a bag.
-  That's Camp List-native rather than generic: it decides a whole class of gear at once, and it's
+  That's Camplist-native rather than generic: it decides a whole class of gear at once, and it's
   knowable at trip time. Model it as pairs/groups within a trip's attendees and the double bag,
   the double mattress and the two-person tent all fall out of one answer instead of three
   item-by-item corrections.
@@ -268,7 +268,7 @@ would be a later pass that restricts — no rework created by skipping them now.
   lacks.
 
   Two cautions. Keep tasks bound to a trip and its departure, or this becomes a generic to-do app
-  wearing Camp List's clothes — the binding is the whole reason it belongs here. And learn from
+  wearing Camplist's clothes — the binding is the whole reason it belongs here. And learn from
   observed completion times, never by asking: the reflection screen's discipline is two questions,
   and a third one about chores is exactly the kind of addition that ends it.
 
@@ -291,7 +291,7 @@ would be a later pass that restricts — no rework created by skipping them now.
 
   Expo's own PWA guide argues against fixing it here: service workers are "known to cause unexpected
   behavior on web", a badly scoped one leaves users unable to pull an update, and it says outright
-  that for the best offline mobile experience you should ship a native app. Camp List is going to
+  that for the best offline mobile experience you should ship a native app. Camplist is going to
   have one — an iOS development build already runs on Jared's iPhone, iOS is the first-class
   target, and a native app gets real offline for free. So the sequencing is: treat the web build as the dogfooding
   surface, and let offline arrive with the native app rather than building a service worker that

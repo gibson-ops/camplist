@@ -11,7 +11,7 @@ import { tuneWebViewport } from '../lib/webChrome';
 import '../lib/splash';
 
 /**
- * No auth provider wraps the app. Camp List signs in as an InstantDB guest on first launch
+ * No auth provider wraps the app. Camplist signs in as an InstantDB guest on first launch
  * (see lib/useSession.ts), so there is nothing to configure before the app is usable.
  */
 export default function RootLayout() {

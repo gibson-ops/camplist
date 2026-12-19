@@ -1,4 +1,4 @@
-# Camp List brand
+# Camplist brand
 
 ## The mark
 

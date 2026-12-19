@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the Camp List brand masters (SVG) and app assets (PNG).
+"""Build the Camplist brand masters (SVG) and app assets (PNG).
 
 Run:  python build.py       (needs fonttools, uharfbuzz and resvg)
 """

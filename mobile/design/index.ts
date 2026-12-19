@@ -1,5 +1,5 @@
 /**
- * Camp List design system. Screens import from here, never from a screen-local StyleSheet
+ * Camplist design system. Screens import from here, never from a screen-local StyleSheet
  * that invents its own colors or sizes. See DESIGN.md for the rules these encode.
  */
 export { ThemeProvider, useTheme } from './ThemeProvider';
