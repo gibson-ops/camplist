@@ -12,6 +12,6 @@
     "resolveJsonModule": true,
     "allowImportingTsExtensions": true
   },
-  "include": ["schema.ts", "schemaDsl.ts", "scripts/**/*.ts"],
+  "include": ["scripts/**/*.ts"],
   "exclude": ["node_modules", "mobile"]
 }

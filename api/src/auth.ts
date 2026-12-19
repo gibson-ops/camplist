@@ -9,8 +9,10 @@
  */
 import { betterAuth } from 'better-auth';
 import { anonymous, bearer, emailOTP, jwt } from 'better-auth/plugins';
-import { pool } from './db.js';
-import { carryOverGuest } from './link.js';
+import { db } from './db.ts';
+import * as schema from './schema.ts';
+import { carryOverGuest } from './link.ts';
+import { drizzleAdapter } from '@better-auth/drizzle-adapter';
 
 export const API_URL = process.env.API_URL ?? 'https://cl-api-powersync.argo.gibsonops.com';
 export const SYNC_URL = process.env.SYNC_URL ?? 'https://cl-sync-powersync.argo.gibsonops.com';
@@ -53,7 +55,8 @@ export const auth = betterAuth({
   baseURL: API_URL,
   // Dev-only fallback; production refuses to start without a real secret (above).
   secret: process.env.BETTER_AUTH_SECRET ?? 'camplist-dev-secret-not-for-production',
-  database: pool,
+  database: drizzleAdapter(db, { provider: 'pg', schema }),
+  telemetry: { enabled: false },
   plugins: [
     anonymous({
       // Signing in from a guest session: decide whether the guest's data comes along.

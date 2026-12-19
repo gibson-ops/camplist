@@ -30,11 +30,11 @@ change with the backend.
 ```
 PRODUCT.md            who it's for, the voice, the anti-references, design principles
 DESIGN.md             the visual system: tokens, rules, component specs
-schema.ts             data model: the shared source of truth (app, API, sync rules, DDL)
-schemaDsl.ts          the small DSL schema.ts is written in, and how it maps to tables
 api/                  Hono API: Better Auth, PowerSync JWTs, the checked upload endpoint
-  README.md           endpoints, env vars, Railway + Neon, the local stack
-powersync/            PowerSync service config; sync-config.yaml is generated from schema.ts
+  src/schema.ts       the Drizzle schema: source of truth for every table
+  drizzle/            committed migrations
+  README.md           endpoints, env vars, schema changes, Railway + Neon, the local stack
+powersync/            PowerSync service config and sync-config.yaml (what each phone receives)
 docker-compose.yaml   local Postgres + PowerSync
 mobile/               the Expo app
   app/                expo-router routes: (auth) public, (app) protected

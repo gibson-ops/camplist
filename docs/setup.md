@@ -27,8 +27,8 @@ Camp List is login-free to start:
 
 1. First launch signs in anonymously (Better Auth's anonymous plugin). The guest is a real
    user, so the API's upload checks and PowerSync's sync streams apply normally.
-2. The guest creates its own profile and household. The upload endpoint allows linking your
-   own profile to a household nobody can reach yet, which is exactly that first launch.
+2. The guest creates its own profile and household. Creating a household gives its creator
+   access to it, which is exactly that first launch.
 3. Conversion happens **at the sharing moment**, not on a wall. Signing in with a new email
    moves the guest's profile to the new account, and everything carries over.
 4. If that email already belongs to an account, the account gains access to the guest's
@@ -40,17 +40,8 @@ prompting at the sharing moment rather than never.
 
 ## Changing the schema
 
-Edit `schema.ts`, then:
-
-```bash
-cd api
-npm run sync-config   # regenerates powersync/sync-config.yaml; restart PowerSync to load it
-npm run migrate       # adds tables and columns (never drops); idempotent
-```
-
-The phone's SQLite schema, the server's tables, the sync rules and the upload whitelist all
-derive from `schema.ts`, so there is no second place to edit. Dropping or renaming a column
-needs a hand-written step.
+See "Schema and migrations" in [api/README.md](../api/README.md): edit `api/src/schema.ts`
+and `mobile/lib/schema.ts`, generate a migration with drizzle-kit, commit it.
 
 ## Operator scripts
 

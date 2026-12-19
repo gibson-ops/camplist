@@ -15,8 +15,8 @@
  */
 import { serve } from '@hono/node-server';
 import { Hono, type Context } from 'hono';
-import { API_URL, auth, devCodes } from './auth.js';
-import { takeOutcome } from './link.js';
+import { API_URL, auth, devCodes } from './auth.ts';
+import { takeOutcome } from './link.ts';
 import { applyUpload, type CrudOp } from './upload.ts';
 
 type Session = NonNullable<Awaited<ReturnType<typeof auth.api.getSession>>>;

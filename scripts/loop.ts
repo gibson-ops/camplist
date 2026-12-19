@@ -17,8 +17,8 @@
  *
  * Exit codes: 0 fine · 1 bad usage or a database error · 2 nothing matched
  */
-import { pool } from '../api/src/db.ts';
-import { runQuery } from '../api/src/query.ts';
+import { db, eq, pool } from '../api/src/db.ts';
+import { reflections, trips } from '../api/src/schema.ts';
 import { replayAll, totals } from '../mobile/lib/loopMetrics';
 
 const argv = process.argv.slice(2);
@@ -29,25 +29,31 @@ const flag = (name: string) => {
 const has = (name: string) => argv.includes(`--${name}`);
 
 /**
- * Everything a replay needs, and nothing else.
- *
- * `children` comes along because a kit's contents are what the check reasons live on; `owner`
- * because a personal list is what makes an item somebody's own, which the matcher reads.
+ * Drops nulls, recursively. The app's data layer reads an empty column as an absent key, and
+ * `mobile/lib/` logic is written against that shape.
  */
-const TRIP_SHAPE = {
-  attendees: {},
-  lists: { owner: {}, items: { group: {}, children: {} } },
-} as const;
+const withoutNulls = (value: unknown): unknown =>
+  Array.isArray(value)
+    ? value.map(withoutNulls)
+    : value && typeof value === 'object' && !(value instanceof Date)
+      ? Object.fromEntries(
+          Object.entries(value)
+            .filter(([, v]) => v !== null)
+            .map(([k, v]) => [k, withoutNulls(v)]),
+        )
+      : value;
 
 async function listHouseholds() {
-  const { households } = await runQuery(pool, { households: { trips: {}, people: {} } });
+  const households = await db.query.households.findMany({
+    with: { trips: { columns: { id: true } }, people: { columns: { id: true } } },
+  });
 
-  const rows = (households ?? [])
-    .map((h: { id?: unknown; name?: unknown; trips?: unknown; people?: unknown }) => ({
-      id: String(h.id),
-      name: String(h.name ?? '(unnamed)'),
-      trips: (h.trips as unknown[]).length,
-      people: (h.people as unknown[]).length,
+  const rows = households
+    .map((h) => ({
+      id: h.id,
+      name: h.name ?? '(unnamed)',
+      trips: h.trips.length,
+      people: h.people.length,
     }))
     .filter((h) => h.trips > 0)
     .sort((a, b) => b.trips - a.trips);
@@ -63,20 +69,38 @@ async function listHouseholds() {
 }
 
 async function replayHousehold(householdId: string) {
-  const { trips, reflections } = await runQuery(pool, {
-    trips: { $: { where: { householdId } }, ...TRIP_SHAPE },
-    reflections: { $: { where: { householdId } }, trip: {}, item: {} },
+  /**
+   * Everything a replay needs, and nothing else. `children` comes along because a kit's contents
+   * are what the check reasons live on; `owner` because a personal list is what makes an item
+   * somebody's own, which the matcher reads.
+   */
+  const tripRows = await db.query.trips.findMany({
+    where: eq(trips.householdId, householdId),
+    with: {
+      attendees: { with: { person: true } },
+      lists: { with: { owner: true, items: { with: { group: true, children: true } } } },
+    },
+  });
+  const reflectionRows = await db.query.reflections.findMany({
+    where: eq(reflections.householdId, householdId),
+    with: { trip: true, item: true },
   });
 
-  if (!trips?.length) {
+  if (!tripRows.length) {
     console.error(`No trips for household ${householdId}.`);
     process.exitCode = 2;
     return;
   }
 
   const replays = replayAll({
-    trips: trips as never,
-    reflections: reflections as never,
+    // Attendees come through their join table; the app reads them as people.
+    trips: withoutNulls(
+      tripRows.map(({ attendees, ...trip }) => ({
+        ...trip,
+        attendees: attendees.map((a) => a.person),
+      })),
+    ) as never,
+    reflections: withoutNulls(reflectionRows) as never,
   });
   const all = totals(replays);
 

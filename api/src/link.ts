@@ -8,7 +8,9 @@
  *
  * Better Auth always ends a guest sign-in on a different user id, so both cases are rebuilt here.
  */
-import { pool } from './db.js';
+import { eq, sql } from 'drizzle-orm';
+import { db } from './db.ts';
+import { householdAccess, profiles } from './schema.ts';
 
 /**
  * Whether the latest sign-in for each user carried the guest's data over, read once by
@@ -16,7 +18,12 @@ import { pool } from './db.js';
  */
 const outcomes = new Map<string, boolean>();
 
-export const accessId = (userId: string, householdId: string) => `${userId}:${householdId}`;
+/** A `household_access` row: `userId` may read and write `householdId`. */
+export const accessRow = (userId: string, householdId: string) => ({
+  id: `${userId}:${householdId}`,
+  userId,
+  householdId,
+});
 
 /**
  * Moves or shares a guest's data with the account it just signed in to.
@@ -31,44 +38,36 @@ export const accessId = (userId: string, householdId: string) => `${userId}:${ho
  * @param userId the account they signed in to
  */
 export async function carryOverGuest(guestUserId: string, userId: string): Promise<void> {
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-    const { rowCount: existingProfiles } = await client.query(
-      'SELECT 1 FROM profiles WHERE user_id = $1',
-      [userId],
-    );
+  await db.transaction(async (tx) => {
+    const existing = await tx
+      .select({ id: profiles.id })
+      .from(profiles)
+      .where(eq(profiles.userId, userId))
+      .limit(1);
 
-    if (!existingProfiles) {
+    if (!existing.length) {
       // Step 1: a new account takes over the guest wholesale.
-      await client.query('UPDATE profiles SET user_id = $2 WHERE user_id = $1', [
-        guestUserId,
-        userId,
-      ]);
-      await client.query(
-        `UPDATE household_access SET user_id = $2, id = $2 || ':' || household_id
-         WHERE user_id = $1`,
-        [guestUserId, userId],
-      );
+      await tx.update(profiles).set({ userId }).where(eq(profiles.userId, guestUserId));
+      await tx
+        .update(householdAccess)
+        .set({ userId, id: sql`${userId} || ':' || ${householdAccess.householdId}` })
+        .where(eq(householdAccess.userId, guestUserId));
       outcomes.set(userId, true);
     } else {
       // Step 2: an existing account gets access to what the guest made, and nothing moves yet.
-      await client.query(
-        `INSERT INTO household_access (id, user_id, household_id)
-         SELECT $2 || ':' || household_id, $2, household_id
-         FROM household_access WHERE user_id = $1
-         ON CONFLICT (user_id, household_id) DO NOTHING`,
-        [guestUserId, userId],
-      );
+      const guestAccess = await tx
+        .select({ householdId: householdAccess.householdId })
+        .from(householdAccess)
+        .where(eq(householdAccess.userId, guestUserId));
+      if (guestAccess.length) {
+        await tx
+          .insert(householdAccess)
+          .values(guestAccess.map(({ householdId }) => accessRow(userId, householdId)))
+          .onConflictDoNothing();
+      }
       outcomes.set(userId, false);
     }
-    await client.query('COMMIT');
-  } catch (error) {
-    await client.query('ROLLBACK').catch(() => {});
-    throw error;
-  } finally {
-    client.release();
-  }
+  });
 }
 
 /**

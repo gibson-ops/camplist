@@ -10,8 +10,19 @@ Two services sit behind the app:
 Reads never touch the API: they come from SQLite on the phone, which PowerSync keeps current.
 Writes go into PowerSync's upload queue on the phone, which posts them to `POST /upload`.
 
-Everything is generated from the shared model in `schema.ts`. After changing it, run
-`npm run sync-config` (rewrites `powersync/sync-config.yaml`) and `npm run migrate`.
+## Schema and migrations
+
+`src/schema.ts` (Drizzle) is the source of truth for every table; `src/authSchema.ts` holds
+Better Auth's, as its CLI generates them. The phone's copy is `mobile/lib/schema.ts`, and
+`test/schema.test.ts` fails when the two disagree on a table, a column or a type.
+
+To change a table:
+
+1. Edit `src/schema.ts` and `mobile/lib/schema.ts`.
+2. `npm run db:generate -- --name <what changed>` writes a migration into `drizzle/`; commit it.
+3. A new synced table also needs `ALTER PUBLICATION powersync ADD TABLE <name>;` appended to
+   that migration, and a query in `powersync/sync-config.yaml`. The schema test checks both.
+4. `npm run migrate` applies it locally; Railway's pre-deploy command does the same.
 
 ## Endpoints
 
@@ -33,7 +44,10 @@ All JSON. "Bearer" is the Better Auth session token the app stores.
   the guest's households and the app should offer the merge.
 - `upload` applies one PowerSync transaction. A refused op is rolled back alone and listed in
   `rejected`; the rest commit. Only a database error answers 5xx, which PowerSync retries.
-- The write rules are at the top of `src/upload.ts`.
+- The write rules are at the top of `src/upload.ts`. In short: every row is checked against the
+  caller's households; creating a household grants access to it; `household_members` rows are
+  only for your own profile, and the server keeps `profile_households` in step with them;
+  `profile_households` and `invitations` are never written by a phone.
 
 ## How PowerSync hands values to the phone
 
@@ -89,14 +103,14 @@ no _outbound_ traffic, so the API sends nothing while idle:
 - logs go to stdout.
 
 Deploy: Dockerfile `api/Dockerfile`, build context the repo root, pre-deploy command
-`npm run migrate` (idempotent: Better Auth's tables, the app tables, the `powersync` publication).
+`npm run migrate` (applies the committed migrations in `drizzle/`; a no-op when there are none).
 
 **PowerSync is always on.** It holds Postgres' logical replication stream open, so it can't
 sleep, and it keeps Neon's compute awake too. Budget for both running all the time.
 Dockerfile `powersync/Dockerfile`, build context `powersync/`.
 
 Neon setup: enable **logical replication** (project settings), then create the `powersync`
-storage database alongside the app database. `npm run migrate` creates the publication.
+storage database alongside the app database. The migrations create the publication.
 
 One caveat, not yet measured: PowerSync fetches `PS_JWKS_URI` to verify tokens and caches the
 keys. Each refetch is an inbound request that wakes a sleeping API (a cold start, not a
