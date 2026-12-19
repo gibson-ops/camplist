@@ -333,7 +333,7 @@ export default function TripsScreen() {
         visible={newPerson}
         title="Add someone"
         label="Name"
-        placeholder="Brooke"
+        placeholder="Sam"
         submitLabel="Add"
         onSubmit={(name) => householdId && addPerson({ householdId, name })}
         onClose={() => setNewPerson(false)}

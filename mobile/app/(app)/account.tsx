@@ -156,7 +156,7 @@ export default function AccountScreen() {
       <NameSheet
         visible={renaming}
         title="Household name"
-        placeholder="The Gibsons"
+        placeholder="The Riveras"
         initialValue={household?.name ?? ''}
         onSubmit={(name) => householdId && renameHousehold(householdId, name)}
         onClose={() => setRenaming(false)}

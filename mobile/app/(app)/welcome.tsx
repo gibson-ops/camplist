@@ -120,7 +120,7 @@ export default function WelcomeScreen() {
           <Input
             value={name}
             onChangeText={setName}
-            placeholder="The Gibsons"
+            placeholder="The Riveras"
             autoFocus
             autoCapitalize="words"
             returnKeyType="next"
@@ -186,7 +186,7 @@ export default function WelcomeScreen() {
       <NameSheet
         visible={addingPerson}
         title="Add someone"
-        placeholder="Brooke"
+        placeholder="Sam"
         submitLabel="Add"
         onSubmit={(personName) => addPerson({ householdId, name: personName })}
         onClose={() => setAddingPerson(false)}
@@ -195,7 +195,7 @@ export default function WelcomeScreen() {
       <NameSheet
         visible={Boolean(editing)}
         title="Name"
-        placeholder="Walker"
+        placeholder="Jordan"
         initialValue={editing?.name ?? ''}
         onSubmit={(next) => editing && renamePerson(editing.id, next)}
         onClose={() => setEditing(null)}
