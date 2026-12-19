@@ -19,7 +19,7 @@ export const SYNC_URL = process.env.SYNC_URL ?? 'https://cl-sync-powersync.argo.
 const IS_PRODUCTION = process.env.NODE_ENV === 'production';
 
 const RESEND_API_KEY = process.env.RESEND_API_KEY;
-const EMAIL_FROM = process.env.EMAIL_FROM ?? 'Camplist <camplist@mail.gibson.run>';
+const EMAIL_FROM = process.env.EMAIL_FROM ?? 'Camplist <hello@mail.getcamplist.com>';
 
 if (IS_PRODUCTION && (!process.env.BETTER_AUTH_SECRET || !RESEND_API_KEY)) {
   throw new Error('BETTER_AUTH_SECRET and RESEND_API_KEY are required in production.');
