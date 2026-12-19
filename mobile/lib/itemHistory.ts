@@ -53,6 +53,7 @@ type Tally = {
   each: number;
   one: number;
   consumable: number;
+  owners: Set<string>;
   /** What the best-matching trip said, kept to break ties. See `majority`. */
   firstEach: boolean;
   firstConsumable: boolean;
@@ -86,8 +87,13 @@ function majority(yes: number, no: number, closestMatchSaidYes: boolean): boolea
  * between two renders of the same screen. Sorted, ties fall back to the order the household put
  * things in, which is both stable and meaningful.
  */
-function itemsOf(trip: PackedTripRow): { name: string; each: boolean; consumable: boolean }[] {
-  const seen = new Map<string, { name: string; each: boolean; consumable: boolean }>();
+function itemsOf(
+  trip: PackedTripRow,
+): { name: string; each: boolean; consumable: boolean; owners: string[] }[] {
+  const seen = new Map<
+    string,
+    { name: string; each: boolean; consumable: boolean; owners: string[] }
+  >();
 
   for (const list of [...(trip.lists ?? [])].sort(byOrder)) {
     for (const item of [...(list.items ?? [])].sort(byOrder)) {
@@ -110,13 +116,15 @@ function itemsOf(trip: PackedTripRow): { name: string; each: boolean; consumable
       // On a personal list it's self-evidently each-their-own; on the shared list the stored
       // `sharing` still carries the older way of saying the same thing.
       const each = Boolean(list.owner) || item.sharing === 'each';
+      const owners = list.owner ? [list.owner.id] : [];
       const existing = seen.get(key);
 
       if (existing) {
         existing.each = existing.each || each;
         existing.consumable = existing.consumable || Boolean(item.consumable);
+        existing.owners.push(...owners);
       } else {
-        seen.set(key, { name: item.name, each, consumable: Boolean(item.consumable) });
+        seen.set(key, { name: item.name, each, consumable: Boolean(item.consumable), owners });
       }
     }
   }
@@ -204,6 +212,7 @@ export function suggestFromHistory({
         consumable: 0,
         firstEach: item.each,
         firstConsumable: item.consumable,
+        owners: new Set<string>(),
         from: [],
         order: order++,
       };
@@ -212,6 +221,7 @@ export function suggestFromHistory({
       if (item.each) tally.each += weight;
       else tally.one += weight;
       if (item.consumable) tally.consumable += weight;
+      for (const owner of item.owners) tally.owners.add(owner);
       tally.from.push({ id: shape.id, name: shape.name });
 
       tallies.set(key, tally);
@@ -230,6 +240,8 @@ export function suggestFromHistory({
         tally.weight - tally.consumable,
         tally.firstConsumable,
       ),
+      // Only meaningful for a personal item; a shared one has nobody's name on it.
+      owners: tally.owners.size ? [...tally.owners] : undefined,
       weight: tally.weight,
       trips: tally.from.length,
       from: tally.from,

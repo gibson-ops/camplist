@@ -43,6 +43,17 @@ describe('suggestFromHistory', () => {
     expect(names(past)).toEqual(['Tent', 'Camp stove']);
   });
 
+  it('says who packed a personal thing, and nobody for a shared one', () => {
+    const past: PackedTripRow[] = [
+      { ...CAMPING, id: 'a', name: 'A', lists: packed('a', ['Tent'], { sam: ['Kindle'] }) },
+      { ...CAMPING, id: 'b', name: 'B', lists: packed('b', [], { kid: ['Kindle'] }) },
+    ];
+    const byName = new Map(from(past).map((s) => [s.name, s]));
+
+    expect(byName.get('Kindle')?.owners?.sort()).toEqual(['kid', 'sam']);
+    expect(byName.get('Tent')?.owners).toBeUndefined();
+  });
+
   it('has nothing to say when no past trip is like this one', () => {
     const past: PackedTripRow[] = [
       {

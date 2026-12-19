@@ -214,6 +214,38 @@ describe('planSuggestions', () => {
     expect(planSuggestions([{ name: 'Tent' }], [])).toEqual([]);
   });
 
+  /**
+   * One person's Kindle on every list is a row to untick for everyone else, on every trip, and
+   * the simulator measured nine of those per family trip before this rule.
+   */
+  it('puts a learned personal thing only on the lists of the people who pack it', () => {
+    const plan = planSuggestions(
+      [
+        { name: 'Kindle', sharing: 'each', owners: ['p-jared'] },
+        { name: 'Sleeping bag', sharing: 'each', owners: ['p-jared', 'p-brooke'] },
+      ],
+      lists,
+    );
+
+    expect(plan.filter((p) => p.seed.name === 'Kindle').map((p) => p.listId)).toEqual(['l-jared']);
+    expect(plan.filter((p) => p.seed.name === 'Sleeping bag')).toHaveLength(2);
+  });
+
+  // No evidence yet about a newcomer, so leaving anything off their list would be a guess.
+  it('gives someone history has never seen everything', () => {
+    const guest = { id: 'l-guest', name: 'Guest', ownerId: 'p-guest' };
+    const plan = planSuggestions(
+      [
+        { name: 'Kindle', sharing: 'each', owners: ['p-jared'] },
+        { name: 'Pillow', sharing: 'each', owners: ['p-brooke'] },
+      ],
+      [...lists, guest],
+    );
+    const kindle = plan.filter((p) => p.seed.name === 'Kindle').map((p) => p.listId);
+
+    expect(kindle).toEqual(['l-jared', 'l-guest']);
+  });
+
   it('keeps the trip screen order, shared first', () => {
     const plan = planSuggestions([{ name: 'Tent' }, { name: 'Beanie', sharing: 'each' }], lists);
     expect(plan.map((p) => p.listId)).toEqual(['l-shared', 'l-jared', 'l-brooke']);

@@ -25,6 +25,11 @@ export type ItemSeed = {
   sharing?: 'one' | 'each';
   /** Runs out and wants checking before the trip — see the kit gate. */
   consumable?: boolean;
+  /**
+   * Who packed it on past trips like this one, by person id. Absent when nobody's history says
+   * (a seed from the table, a wished-for thing). See `planSuggestions` for what it decides.
+   */
+  owners?: string[];
 };
 
 /** True of any trip, however it's described. The floor, not a category. */
@@ -184,8 +189,12 @@ export type ItemContext = {
  * point of the screen is to look at them. A sheet opened mid-task cannot: there it refills as
  * items are taken, so the number is a comfortable handful rather than a cap on what the app
  * knows.
+ *
+ * The review number is measured, not picked: `npm run simulate` plays a year of family trips
+ * through the engine. At 24 a family camping trip ran out of room and coverage FELL as history
+ * grew; 40 caught 88% of what was needed, and more past that mostly added rows to untick.
  */
-export const SUGGESTION_BUDGET: { review: number; inline: number } = { review: 24, inline: 8 };
+export const SUGGESTION_BUDGET: { review: number; inline: number } = { review: 40, inline: 8 };
 
 /**
  * What to suggest for this trip, best first.
@@ -197,6 +206,18 @@ export const SUGGESTION_BUDGET: { review: number; inline: number } = { review: 2
  * @param limit how many to return; see `SUGGESTION_BUDGET`
  * @returns seeds ranked best-first, excluding anything already listed or dismissed
  */
+/**
+ * How the seed table shares a thing, by name, for callers that only have the name.
+ *
+ * @returns the first tag's answer, or undefined when the table doesn't know the item
+ */
+export function seedSharing(name: string): ItemSeed['sharing'] {
+  const key = slugify(name);
+  for (const seed of [...ALWAYS, ...Object.values(ITEMS_BY_TAG).flat()])
+    if (slugify(seed.name) === key) return seed.sharing;
+  return undefined;
+}
+
 export function suggestItems(ctx: ItemContext, limit = SUGGESTION_BUDGET.inline): ItemSeed[] {
   const scored = new Map<string, { seed: ItemSeed; hits: number; order: number }>();
   let seen = 0;
@@ -277,6 +298,8 @@ export type PlannedItem = { listId: string; seed: ItemSeed };
 export function planSuggestions(seeds: ItemSeed[], lists: TargetList[]): PlannedItem[] {
   const shared = lists.find((l) => !l.ownerId);
   const personal = lists.filter((l) => l.ownerId);
+  // Everyone whose packing history this suggestion set speaks for.
+  const known = new Set(seeds.flatMap((seed) => seed.owners ?? []));
 
   return seeds.flatMap((seed) => {
     if (seed.sharing !== 'each') {
@@ -286,6 +309,13 @@ export function planSuggestions(seeds: ItemSeed[], lists: TargetList[]): Planned
     // nowhere at all.
     if (!personal.length) return shared ? [{ listId: shared.id, seed }] : [];
 
-    return personal.map((list) => ({ listId: list.id, seed }));
+    // ONLY THE PEOPLE WHO PACK IT. One person's Kindle on four lists is three rows to untick on
+    // every trip, and they crowd out what the others actually forget. Someone history has never
+    // seen on a trip like this gets everything: there's no evidence yet to leave anything out.
+    return personal
+      .filter(
+        (list) => !seed.owners || seed.owners.includes(list.ownerId!) || !known.has(list.ownerId!),
+      )
+      .map((list) => ({ listId: list.id, seed }));
   });
 }

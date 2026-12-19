@@ -1,4 +1,4 @@
-import { SUGGESTION_BUDGET, suggestItems, type ItemSeed } from './itemSeeds';
+import { SUGGESTION_BUDGET, seedSharing, suggestItems, type ItemSeed } from './itemSeeds';
 import { suggestFromHistory, type PackedTripRow } from './itemHistory';
 import { shapeOf } from './similarity';
 import type { Verdicts } from './reflections';
@@ -95,10 +95,11 @@ export function suggestFor({
   const history: Suggestion[] = items
     .filter((item) => !excluded.has(slugify(item.name)))
     .filter((item) => !sharing || (item.sharing ?? 'one') === sharing)
-    .map(({ name, sharing: itemSharing, consumable, from }) => ({
+    .map(({ name, sharing: itemSharing, consumable, owners, from }) => ({
       name,
       sharing: itemSharing,
       consumable,
+      owners,
       from,
     }));
 
@@ -161,10 +162,22 @@ export function suggestFor({
    * It's also the only source that can name something no list has ever held, which is exactly
    * what history is structurally unable to produce.
    */
+  //
+  // A note names a thing, not whose it is, so it borrows that from what the household packed
+  // (or the seed table): "wished we'd had sleeping bags" means one each, not one for the car.
+  const packedAs = new Map(items.map((item) => [slugify(item.name), item]));
   const wished: Suggestion[] = (verdicts?.promoted ?? [])
     .filter((seed) => !excluded.has(slugify(seed.name)))
-    .filter((seed) => !sharing || (seed.sharing ?? 'one') === sharing)
-    .map((seed) => ({ ...seed, from: [] }));
+    .map((seed) => {
+      const packed = packedAs.get(slugify(seed.name));
+      return {
+        ...seed,
+        sharing: packed?.sharing ?? seedSharing(seed.name) ?? seed.sharing,
+        owners: packed?.owners,
+        from: [],
+      };
+    })
+    .filter((seed) => !sharing || (seed.sharing ?? 'one') === sharing);
 
   const spoken = new Set(wished.map((seed) => slugify(seed.name)));
   const sunk = new Set((verdicts?.demoted ?? []).map(slugify));

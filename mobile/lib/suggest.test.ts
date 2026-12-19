@@ -191,6 +191,33 @@ describe('suggestFor', () => {
     expect(out[0].name).toBe('Percolator');
   });
 
+  /**
+   * A note names the thing, not whose it is. "Wished we'd had sleeping bags" read as one shared
+   * bag covered one person in four; the simulator caught it on every big family trip.
+   */
+  it('gives a wished-for thing the sharing the household or the seed table knows', () => {
+    const past = [
+      pastTrip('uintas', [], {
+        lists: [{ owner: { id: 'sam' }, items: [{ name: 'Kindle', state: 'loaded' }] }],
+      }),
+    ];
+    const out = ask(past, {
+      verdicts: {
+        promoted: [
+          { name: 'Sleeping bag', sharing: 'one' },
+          { name: 'Kindle', sharing: 'one' },
+        ],
+        demoted: [],
+      },
+    });
+
+    expect(out.find((s) => s.name === 'Sleeping bag')?.sharing).toBe('each');
+    expect(out.find((s) => s.name === 'Kindle')).toMatchObject({
+      sharing: 'each',
+      owners: ['sam'],
+    });
+  });
+
   it('still drops a wished-for thing that is already on the list', () => {
     const out = names([pastTrip('uintas', ['Tent'])], {
       onList: ['Second lantern'],

@@ -14,6 +14,7 @@
     "format:check": "prettier --check .",
     "check": "npm run format:check && npm run typecheck && npm run test",
     "loop": "tsx scripts/loop.ts",
+    "simulate": "tsx scripts/simulate.ts",
     "prune": "tsx scripts/prune-households.ts",
     "api": "npm run dev --prefix api",
     "test:api": "npm test --prefix api"
