@@ -55,7 +55,7 @@ const PLACEHOLDER_NAMES = new Set(['me']);
  *
  * A guest gets nothing at all: there is no account yet, and the empty outline is what says so.
  *
- * @param name the profile name, which is a placeholder until somebody changes it
+ * @param name the profile name: "Me" or the email until somebody changes it
  * @param email the address they signed in with
  */
 export function accountInitials({
@@ -69,8 +69,9 @@ export function accountInitials({
 }): string | undefined {
   if (isGuest) return undefined;
 
+  // The server names an account by its email until someone picks a name (api/src/link.ts).
   const chosen = name?.trim();
-  if (chosen && !PLACEHOLDER_NAMES.has(chosen.toLowerCase())) {
+  if (chosen && chosen !== email?.trim() && !PLACEHOLDER_NAMES.has(chosen.toLowerCase())) {
     const initials = initialsOf(chosen);
     if (initials) return initials;
   }

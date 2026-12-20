@@ -66,6 +66,10 @@ describe('accountInitials', () => {
   it('treats dots and underscores in an address as name separators', () => {
     expect(accountInitials({ email: 'jared.gibson@x.com', isGuest: false })).toBe('JG');
     expect(accountInitials({ email: 'jared_gibson@x.com', isGuest: false })).toBe('JG');
+    // The server's stand-in name is the email itself; it reads like one.
+    expect(
+      accountInitials({ name: 'jared.gibson@x.com', email: 'jared.gibson@x.com', isGuest: false }),
+    ).toBe('JG');
   });
 
   /** No account yet, so no mark — the empty outline is what says so. */

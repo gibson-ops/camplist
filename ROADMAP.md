@@ -77,8 +77,6 @@ list. Accounts and invitations are done; delegation is what's left.
 Invitations are built: a person's sheet invites them by email, and signing in with that address
 makes them that person in the household (`api/src/invite.ts`). What's left:
 
-- **The owner is often still "Me".** Onboarding doesn't make you name yourself, so everyone you
-  invite sees you as "Me". Ask for the inviter's name the first time they invite someone.
 - The gate for whether delegation is even offered is already in the schema: **`people.profile`**.
   A person with a linked profile is a real account; without one they're a local record only the
   owner can manage, and offering to hand them their list would be offering something impossible.

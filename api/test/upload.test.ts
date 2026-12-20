@@ -259,6 +259,28 @@ test('a guest signs in by email code and keeps their data', async () => {
   const { code } = (await call(`/dev/last-code?email=${encodeURIComponent(email)}`)).json;
   assert.match(code, /^\d{6}$/);
 
+  // A list made for the guest's person, titled "Me" like the person it was copied from.
+  const listId = randomUUID();
+  const list = await call('/upload', alice.token, {
+    ops: [
+      {
+        op: 'PUT',
+        type: 'lists',
+        id: listId,
+        data: {
+          name: 'Me',
+          kind: 'outbound',
+          sort_order: 1,
+          trip_id: mine.tripId,
+          household_id: mine.householdId,
+          owner_id: mine.personId,
+          created_at: new Date().toISOString(),
+        },
+      },
+    ],
+  });
+  assert.deepEqual(list.json, { ok: true, rejected: [] });
+
   const wrong = await call('/auth/verify-code', alice.token, { email, code: '000000' });
   assert.equal(wrong.res.status, 400);
 
@@ -272,6 +294,13 @@ test('a guest signs in by email code and keeps their data', async () => {
   assert.deepEqual(me.json, { id: json.user.id, email, isGuest: false });
   const [profile] = await db.select().from(profiles).where(eq(profiles.id, mine.profileId));
   assert.equal(profile.userId, json.user.id, 'the profile moved to the account');
+
+  // "Me" means nothing to anyone else in the household, so the email takes its place.
+  assert.equal(profile.name, email);
+  const [person] = await db.select().from(people).where(eq(people.id, mine.personId));
+  assert.equal(person.name, email);
+  const [renamedList] = await db.select().from(lists).where(eq(lists.id, listId));
+  assert.equal(renamedList.name, email);
 
   // The account can keep writing to the household the guest made.
   const write = await call('/upload', json.token, {

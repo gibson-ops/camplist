@@ -8,9 +8,10 @@
  * - GET  /api/auth/jwks                Better Auth; the keys PowerSync verifies JWTs with.
  * - POST /auth/send-code {email}       emails a six-digit code
  * - POST /auth/verify-code {email, code}   Bearer optional (the guest signing in)
- *        → { token, user: { id, email }, created }; accepts an open invitation for the email
+ *        → { token, user: { id, email }, created }; joins an invited household;
+ *          an account still named "Me" takes its email
  * - GET  /auth/token                   Bearer → { token } (a 15-minute JWT for PowerSync)
- * - GET  /me                           Bearer → { id, email, isGuest }; accepts an open invitation
+ * - GET  /me                           Bearer → { id, email, isGuest }; the same two, for a non-guest
  * - POST /invitations {personId, email} Bearer, not a guest → { ok } (emails the invitee)
  * - POST /upload { ops }               Bearer → { ok, rejected }
  */
@@ -18,7 +19,7 @@ import { serve } from '@hono/node-server';
 import { Hono, type Context } from 'hono';
 import { cors } from 'hono/cors';
 import { API_URL, auth, devCodes } from './auth.ts';
-import { takeOutcome } from './link.ts';
+import { nameFromEmail, takeOutcome } from './link.ts';
 import { acceptInvitation, createInvitation, InviteRefused } from './invite.ts';
 import { applyUpload, type CrudOp } from './upload.ts';
 
@@ -79,7 +80,7 @@ app.post('/auth/verify-code', async (c) => {
     return c.json({ error: body.message ?? 'That code did not work' }, 400);
   }
   // Before answering, so the app's first sync as this account already shows the household.
-  await joinInvitedHousehold(body.user.id, body.user.email);
+  await settleAccount(body.user.id, body.user.email);
   return c.json({
     token,
     user: { id: body.user.id, email: body.user.email },
@@ -90,14 +91,18 @@ app.post('/auth/verify-code', async (c) => {
 app.get('/auth/token', (c) => forward(c, '/token', { method: 'GET' }));
 
 /**
- * Accepts any open invitation for this account's address. Never fails the request it rides on:
- * a sign-in that can't join a household is still a sign-in, and the next launch tries again.
+ * Brings an email account up to date: joins the household it was invited to, then names it by
+ * its email wherever it is still "Me" (an invitee takes the invited person's name instead).
+ *
+ * Never fails the request it rides on: a sign-in that can't do these is still a sign-in, and
+ * the next launch tries again.
  */
-async function joinInvitedHousehold(userId: string, email: string) {
+async function settleAccount(userId: string, email: string) {
   try {
     await acceptInvitation(userId, email);
+    await nameFromEmail(userId, email);
   } catch (error) {
-    console.error('accepting an invitation failed', userId, error);
+    console.error('settling the account failed', userId, error);
   }
 }
 
@@ -124,7 +129,7 @@ const isGuest = (user: Session['user']) =>
 app.get('/me', async (c) => {
   const { user } = c.get('session');
   const guest = isGuest(user);
-  if (!guest) await joinInvitedHousehold(user.id, user.email);
+  if (!guest) await settleAccount(user.id, user.email);
   return c.json({ id: user.id, email: guest ? null : user.email, isGuest: guest });
 });
 

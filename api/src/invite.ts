@@ -12,7 +12,7 @@ import { randomUUID } from 'node:crypto';
 import { and, desc, eq, ne } from 'drizzle-orm';
 import { db } from './db.ts';
 import { sendEmail } from './auth.ts';
-import { accessRow } from './link.ts';
+import { accessRow, PLACEHOLDER_NAME } from './link.ts';
 import {
   householdAccess,
   householdMembers,
@@ -90,7 +90,7 @@ export async function createInvitation({
     return {
       personName: person.name,
       // "Me" is the name every profile starts with, and means nothing to the person reading.
-      inviterName: inviter?.name && inviter.name !== 'Me' ? inviter.name : undefined,
+      inviterName: inviter?.name && inviter.name !== PLACEHOLDER_NAME ? inviter.name : undefined,
       householdName: household?.name ?? 'a household',
     };
   });
@@ -157,7 +157,7 @@ export async function acceptInvitation(userId: string, email: string): Promise<s
       await tx
         .update(profiles)
         .set({
-          name: !profile.name || profile.name === 'Me' ? person.name : profile.name,
+          name: !profile.name || profile.name === PLACEHOLDER_NAME ? person.name : profile.name,
           onboardedAt: profile.onboardedAt ?? now,
         })
         .where(eq(profiles.id, profile.id));

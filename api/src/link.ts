@@ -8,9 +8,12 @@
  *
  * Better Auth always ends a guest sign-in on a different user id, so both cases are rebuilt here.
  */
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { db } from './db.ts';
-import { householdAccess, profiles } from './schema.ts';
+import { householdAccess, lists, people, profiles } from './schema.ts';
+
+/** The name the phone gives a new profile and its person, before anyone has said otherwise. */
+export const PLACEHOLDER_NAME = 'Me';
 
 /**
  * Whether the latest sign-in for each user carried the guest's data over, read once by
@@ -78,4 +81,43 @@ export function takeOutcome(userId: string): boolean {
   const carried = outcomes.get(userId) ?? true;
   outcomes.delete(userId);
   return carried;
+}
+
+/**
+ * Names an account by its email wherever it is still called "Me".
+ *
+ * "Me" reads right on the phone that made it and wrong everywhere else: everyone the owner
+ * invites would see them as "Me". The email is the one name the account has actually given.
+ *
+ * Steps: the profile; its person in every household; and those people's lists, whose titles
+ * were copied from the person's name when each trip was made. A name someone chose stays.
+ *
+ * @param email the address the account signed in with
+ */
+export async function nameFromEmail(userId: string, email: string): Promise<void> {
+  await db.transaction(async (tx) => {
+    const [profile] = await tx.select().from(profiles).where(eq(profiles.userId, userId)).limit(1);
+    if (!profile) return;
+    if (!profile.name || profile.name === PLACEHOLDER_NAME) {
+      await tx.update(profiles).set({ name: email }).where(eq(profiles.id, profile.id));
+    }
+    const renamed = await tx
+      .update(people)
+      .set({ name: email })
+      .where(and(eq(people.profileId, profile.id), eq(people.name, PLACEHOLDER_NAME)))
+      .returning({ id: people.id });
+    if (!renamed.length) return;
+    await tx
+      .update(lists)
+      .set({ name: email })
+      .where(
+        and(
+          inArray(
+            lists.ownerId,
+            renamed.map((person) => person.id),
+          ),
+          eq(lists.name, PLACEHOLDER_NAME),
+        ),
+      );
+  });
 }
