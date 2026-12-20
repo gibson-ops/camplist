@@ -89,12 +89,15 @@ export function SignInSheet({
     <Sheet
       visible={visible}
       onClose={onClose}
-      title={sent ? 'Check your email' : 'Keep your trips'}
+      // Nothing to keep on a fresh install, which is where returning and invited people sign in.
+      title={sent ? 'Check your email' : worthMoving ? 'Keep your trips' : 'Sign in'}
     >
       <Text variant="body" tone="muted">
         {sent
           ? `We sent a six-digit code to ${email.trim()}.`
-          : 'Sign in and your trips follow you to any device. No password — just a code by email.'}
+          : worthMoving
+            ? 'Sign in and your trips follow you to any device. No password — just a code by email.'
+            : 'Use the email on your account, or the one your invite went to. No password — just a code.'}
       </Text>
 
       {sent ? (

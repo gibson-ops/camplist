@@ -31,6 +31,7 @@ import {
   deleteTrip,
   nextContentState,
   nextState,
+  renamePerson,
   setListExpanded,
   setTripAttendees,
   updateTrip,
@@ -288,6 +289,38 @@ describe('addListForPerson', () => {
       tripId: 'trip-1',
       ownerId: 'p-walker',
     });
+  });
+});
+
+describe('renamePerson', () => {
+  /** A list named after its owner is a copy of the name, so it follows; a retitled one doesn't. */
+  it('renames the lists still carrying the old name or the email stand-in', async () => {
+    const now = new Date();
+    await db
+      .insert(t.people)
+      .values({ id: 'p-me', name: 'me@example.com', householdId: 'hh-1', createdAt: now });
+    const list = {
+      kind: 'outbound',
+      tripId: 'trip-1',
+      ownerId: 'p-me',
+      householdId: 'hh-1',
+      createdAt: now,
+    };
+    await db.insert(t.lists).values([
+      { ...list, id: 'l-1', name: 'me@example.com' },
+      { ...list, id: 'l-2', name: 'Me' },
+      { ...list, id: 'l-3', name: 'Camera bag' },
+    ]);
+
+    await renamePerson('p-me', 'Sam');
+
+    const names = (await db.select().from(t.lists)).map((row) => [row.id, row.name]);
+    expect(names).toEqual([
+      ['l-1', 'Sam'],
+      ['l-2', 'Sam'],
+      ['l-3', 'Camera bag'],
+    ]);
+    expect((await db.select().from(t.people))[0].name).toBe('Sam');
   });
 });
 

@@ -1,23 +1,25 @@
 import { useState } from 'react';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
-import DateTimePicker from '@expo/ui/community/datetime-picker';
+import { Pressable, StyleSheet, View } from 'react-native';
+import Calendar, { type DateType } from 'react-native-ui-datepicker';
 import { X } from 'lucide-react-native';
-import { Button, Text, icon, useTheme } from '../design';
-import { formatDateRange } from '../lib/tripMeta';
+import { Button, Text, font, icon, useTheme } from '../design';
+import { formatDateRange, toCalendarDate } from '../lib/tripMeta';
 import { nextRange } from '../lib/tripDates';
-
-type Which = 'depart' | 'return';
 
 /**
  * When you leave and when you're back.
  *
- * The two dates are one component because they have a rule between them: a return date with no
- * departure date is not half a range, it's nothing — nothing derives from it, nothing displays
- * it. So return stays inert until depart is set, and clearing depart clears return with it
- * rather than leaving an orphan behind.
+ * - One calendar for both ends: tap the day you leave, then the day you're back, and the days
+ *   between fill in. Two separate pickers made a range into two unrelated questions.
+ * - The calendar keeps the range in order: a second tap before the first one moves the start.
+ *   Tapping the start again clears it; once both ends are set, the next tap starts over.
+ * - The boxes above it say what's set and clear one end. Clearing depart clears return too
+ *   (see `nextRange`): a return with nothing to return from is nothing.
+ * - Dates are stored at local noon (`toCalendarDate`): a trip date is a calendar day, and
+ *   midnight is the one time of day that can fail to exist.
  *
- * Dates are normalized to local noon on the way in (see `toCalendarDate`): a trip date is a
- * calendar day, and midnight is the one time of day that can fail to exist.
+ * @param layout `stack` (a stepper screen) keeps the calendar open; `row` (the edit form) opens
+ *               it from either box and closes it with Done.
  */
 export function DateRangeField({
   departAt,
@@ -27,51 +29,31 @@ export function DateRangeField({
 }: {
   departAt?: Date;
   returnAt?: Date;
-  /** `row` for a form where each field is named above it; `stack` for a stepper screen. */
   layout?: 'row' | 'stack';
   onChange: (next: { departAt: Date | null; returnAt: Date | null }) => void;
 }) {
   const t = useTheme();
-  /**
-   * Which date's picker is showing. Expo UI's pickers are components rather than imperative
-   * calls: iOS lays a calendar out under the fields, and Android's Material dialog is open for
-   * exactly as long as it's mounted.
-   */
-  const [openFor, setOpenFor] = useState<Which | null>(null);
-  /**
-   * What the open iOS picker is currently showing.
-   *
-   * TAPPING THE DAY THE PICKER ALREADY HAS SELECTED EMITS NO EVENT, because nothing changed. The
-   * picker opens on today when no date is set, so committing purely from `onChange` made TODAY the
-   * one day that could not be chosen — and, since the same handler was what dismissed the picker,
-   * it also could not be closed. The way out was to pick some other day, which is exactly what
-   * happened: a trip meant to start today was created starting tomorrow.
-   *
-   * So the picker is uncontrolled-with-a-shadow: `onChange` updates this, and Done commits it.
-   * The default is a real value rather than a phantom one.
-   */
-  const [pending, setPending] = useState<Date | null>(null);
+  const [open, setOpen] = useState(layout === 'stack');
+  const range = { departAt: departAt ?? null, returnAt: returnAt ?? null };
 
-  // `minimumDate` constrains the picker, not the value. The rules live in lib/tripDates so
-  // both platforms obey the same ones and they can be tested without a picker.
-  function commit(which: Which, picked: Date) {
-    const range = { departAt: departAt ?? null, returnAt: returnAt ?? null };
-    onChange(nextRange(range, which, picked));
-  }
-
-  function open(which: Which) {
-    const current = which === 'depart' ? departAt : returnAt;
-    // Default the return picker to the departure day, not to today: nobody scrolls back.
-    const initial = current ?? (which === 'return' ? (departAt ?? new Date()) : new Date());
-
-    setPending(initial);
-    setOpenFor(which);
-  }
-
-  function clear(which: Which) {
-    const range = { departAt: departAt ?? null, returnAt: returnAt ?? null };
-    onChange(nextRange(range, which, null));
-  }
+  const styles = {
+    day_label: { fontFamily: font.medium, color: t.color.text },
+    weekday_label: { fontFamily: font.medium, color: t.color.textMuted },
+    month_selector_label: { fontFamily: font.semibold, color: t.color.text, fontSize: 17 },
+    year_selector_label: { fontFamily: font.semibold, color: t.color.text, fontSize: 17 },
+    button_prev_image: { tintColor: t.color.text },
+    button_next_image: { tintColor: t.color.text },
+    outside_label: { color: t.color.textMuted },
+    today: { borderWidth: 1, borderColor: t.color.border, borderRadius: t.radius.md },
+    range_start: { backgroundColor: t.color.signal, borderRadius: t.radius.md },
+    range_end: { backgroundColor: t.color.signal, borderRadius: t.radius.md },
+    selected: { backgroundColor: t.color.signal, borderRadius: t.radius.md },
+    range_start_label: { color: t.color.onSignal, fontFamily: font.bold },
+    range_end_label: { color: t.color.onSignal, fontFamily: font.bold },
+    selected_label: { color: t.color.onSignal, fontFamily: font.bold },
+    range_fill: { backgroundColor: t.color.raised },
+    range_middle_label: { color: t.color.text },
+  };
 
   return (
     <View style={{ gap: t.space.sm }}>
@@ -79,62 +61,45 @@ export function DateRangeField({
         <DateBox
           caption="Depart"
           value={departAt ? formatDateRange(departAt) : undefined}
-          onPress={() => open('depart')}
-          onClear={departAt ? () => clear('depart') : undefined}
+          onPress={() => setOpen(true)}
+          onClear={departAt ? () => onChange(nextRange(range, 'depart', null)) : undefined}
         />
         <DateBox
           caption="Return"
           value={returnAt ? formatDateRange(returnAt) : undefined}
           disabled={!departAt}
-          onPress={() => open('return')}
-          onClear={returnAt ? () => clear('return') : undefined}
+          onPress={() => setOpen(true)}
+          onClear={returnAt ? () => onChange(nextRange(range, 'return', null)) : undefined}
         />
       </View>
 
-      {/* Android: the dialog has its own OK and Cancel, so it commits and closes by itself. */}
-      {openFor && Platform.OS === 'android' ? (
-        <DateTimePicker
-          value={pending ?? new Date()}
-          mode="date"
-          minimumDate={openFor === 'return' ? departAt : undefined}
-          themeVariant={t.scheme}
-          accentColor={t.color.signal}
-          onValueChange={(_event, picked) => {
-            setOpenFor(null);
-            commit(openFor, picked);
-          }}
-          onDismiss={() => setOpenFor(null)}
-        />
-      ) : null}
-
-      {openFor && Platform.OS !== 'android' ? (
+      {open ? (
         <View style={{ gap: t.space.sm }}>
-          <DateTimePicker
-            value={pending ?? new Date()}
-            mode="date"
-            display="inline"
-            minimumDate={openFor === 'return' ? departAt : undefined}
-            themeVariant={t.scheme}
-            accentColor={t.color.signal}
-            onValueChange={(_event, picked) => setPending(picked)}
+          <Calendar
+            mode="range"
+            startDate={departAt}
+            endDate={returnAt}
+            allowRangeReset
+            showOutsideDays
+            styles={styles}
+            onChange={({ startDate, endDate }) =>
+              onChange({ departAt: calendarDay(startDate), returnAt: calendarDay(endDate) })
+            }
           />
-          {/* The only way to commit, and the only way to close. An inline picker has no chrome of
-              its own, so without this a sheet that opened on today had no exit that did not also
-              change the date. */}
-          <Button
-            label="Done"
-            onPress={() => {
-              const which = openFor;
-              const day = pending;
-              setOpenFor(null);
-              if (which && day) commit(which, day);
-            }}
-            full
-          />
+          {/* The second tap is the one people don't know to make. */}
+          <Text variant="body" tone="muted" style={{ textAlign: 'center' }}>
+            {departAt && !returnAt ? 'Now tap the day you’re back.' : ' '}
+          </Text>
+          {layout === 'row' ? <Button label="Done" onPress={() => setOpen(false)} full /> : null}
         </View>
       ) : null}
     </View>
   );
+}
+
+/** The calendar's pick as a stored trip date, or null when that end is unset. */
+function calendarDay(value: DateType): Date | null {
+  return value ? toCalendarDate(new Date(value as Date)) : null;
 }
 
 /** One date, styled as an Input so a tappable value doesn't read as a different kind of field. */

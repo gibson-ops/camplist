@@ -1,6 +1,10 @@
 import { ScrollView, View, type ViewStyle } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeAreaInsets, type EdgeInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../ThemeProvider';
+import type { Theme } from '../tokens';
+
+/** A screen's bottom padding: the home indicator plus room to breathe. Footer reads it too. */
+export const screenBottomPadding = (insets: EdgeInsets, t: Theme) => insets.bottom + t.space.xxl;
 
 /**
  * Standard screen container. Exists so no screen hardcodes its top padding.
@@ -30,7 +34,7 @@ export function Screen({
   const padding = {
     // A little breathing room past the hardware inset so content isn't jammed under it.
     paddingTop: edges.includes('top') ? insets.top + t.space.lg : 0,
-    paddingBottom: edges.includes('bottom') ? insets.bottom + t.space.xxl : 0,
+    paddingBottom: edges.includes('bottom') ? screenBottomPadding(insets, t) : 0,
   };
 
   if (!scroll) {

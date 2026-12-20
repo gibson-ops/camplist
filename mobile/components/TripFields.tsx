@@ -1,5 +1,6 @@
 import { View } from 'react-native';
-import { Chip, Input, Text, useTheme } from '../design';
+import Animated, { Easing, FadeIn, LinearTransition } from 'react-native-reanimated';
+import { Chip, Input, Text, motion, useTheme } from '../design';
 import { DateRangeField } from './DateRangeField';
 import { TagField } from './TagField';
 import type { TripContext } from '../lib/seeds';
@@ -148,26 +149,7 @@ export function TripField({
       );
 
     case 'attendees':
-      return (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: t.space.sm }}>
-          {people.map((person) => (
-            <Chip
-              key={person.id}
-              label={person.name}
-              color={person.color}
-              avatar
-              selected={draft.attendeeIds.includes(person.id)}
-              onPress={() =>
-                onAttendees(
-                  draft.attendeeIds.includes(person.id)
-                    ? draft.attendeeIds.filter((id) => id !== person.id)
-                    : [...draft.attendeeIds, person.id],
-                )
-              }
-            />
-          ))}
-        </View>
-      );
+      return <Attendees people={people} going={draft.attendeeIds} onChange={onAttendees} />;
 
     case 'destination': {
       const f = text('destination');
@@ -252,3 +234,75 @@ export function TripField({
     }
   }
 }
+
+/**
+ * Who else is going, as two rows: Going and Not coming.
+ *
+ * One row of chips left the default unreadable: everyone starts selected, and a yellow pill
+ * alone doesn't say "going" until you've tapped one and watched it change. Splitting the rows
+ * names both states, and a tap moves a person from one row to the other. Nobody else going
+ * reads as "Just me" rather than an empty row.
+ *
+ * The move animates (Reanimated's layout transition), so the person can be followed with the
+ * eye from one row to the other instead of vanishing from one and appearing in the other.
+ */
+function Attendees({
+  people,
+  going,
+  onChange,
+}: {
+  people: FieldProps['people'];
+  going: string[];
+  onChange: (next: string[]) => void;
+}) {
+  const t = useTheme();
+  const isGoing = (id: string) => going.includes(id);
+  const toggle = (id: string) =>
+    onChange(isGoing(id) ? going.filter((other) => other !== id) : [...going, id]);
+
+  const row = (label: string, members: FieldProps['people'], empty?: string) => (
+    <View style={{ gap: t.space.sm }}>
+      <Text variant="label" tone="muted">
+        {label}
+      </Text>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: t.space.sm }}>
+        {members.map((person) => (
+          <Animated.View key={person.id} layout={MOVE} entering={APPEAR}>
+            <Chip
+              label={person.name}
+              color={person.color}
+              avatar
+              selected={isGoing(person.id)}
+              onPress={() => toggle(person.id)}
+            />
+          </Animated.View>
+        ))}
+        {members.length === 0 && empty ? (
+          <Text variant="body" tone="muted" style={{ paddingVertical: t.space.xs }}>
+            {empty}
+          </Text>
+        ) : null}
+      </View>
+    </View>
+  );
+
+  return (
+    <View style={{ gap: t.space.lg }}>
+      {row(
+        'Going',
+        people.filter((person) => isGoing(person.id)),
+        'Just me',
+      )}
+      {people.some((person) => !isGoing(person.id))
+        ? row(
+            'Not coming',
+            people.filter((person) => !isGoing(person.id)),
+          )
+        : null}
+    </View>
+  );
+}
+
+/** The design system's enter timing and ease-out-quint, so a moving chip matches everything else. */
+const MOVE = LinearTransition.duration(motion.enter).easing(Easing.bezier(...motion.easing));
+const APPEAR = FadeIn.duration(motion.enter);

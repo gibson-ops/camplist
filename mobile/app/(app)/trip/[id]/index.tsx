@@ -4,6 +4,7 @@ import { ActivityIndicator, Pressable, View } from 'react-native';
 import { useLive } from '../../../../lib/db';
 import { peopleQuery, reflectionsQuery, tripsQuery } from '../../../../lib/queries';
 import { useHousehold, useSession } from '../../../../lib/useSession';
+import { listTitle } from '../../../../lib/identity';
 import { isExpanded } from '../../../../lib/listPrefs';
 import {
   addItem,
@@ -433,7 +434,7 @@ export default function TripScreen() {
         return (
           <View key={list.id}>
             <SectionHeader
-              title={list.name}
+              title={listTitle(list, personId)}
               count={list.items.length > 0 ? `${done}/${list.items.length}` : undefined}
               expanded={expanded}
               onToggle={() => toggleList(list, expanded)}

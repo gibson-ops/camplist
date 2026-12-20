@@ -105,7 +105,14 @@ export function Sheet({
                 // the title ended up under the system grabber.
                 <Text
                   variant="headline"
-                  style={{ paddingHorizontal: t.space.lg, paddingTop: t.space.lg }}
+                  // 24pt sides where a screen uses 16: an iOS sheet takes the device's large corner
+                  // radius, and a title 16pt in sits inside the curve, shoved into the corner.
+                  // Android's sheet corners are small, so Sheet.tsx keeps the screen margin.
+                  style={{
+                    paddingHorizontal: t.space.xl,
+                    paddingTop: t.space.lg,
+                    paddingBottom: t.space.xs,
+                  }}
                 >
                   {title}
                 </Text>
@@ -114,7 +121,7 @@ export function Sheet({
               <View
                 style={[
                   {
-                    paddingHorizontal: t.space.lg,
+                    paddingHorizontal: t.space.xl,
                     // Safe area plus a real floor — `insets.bottom` is 0 on plenty of devices, and a
                     // button flush to the sheet's edge reads as cut off. See Sheet.tsx.
                     paddingBottom: insets.bottom + t.space.xl,

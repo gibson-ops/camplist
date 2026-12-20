@@ -6,7 +6,7 @@ import { db, useLive } from '../../lib/db';
 import { peopleQuery, tripsQuery } from '../../lib/queries';
 import * as schema from '../../lib/schema';
 import { useHousehold, useSession } from '../../lib/useSession';
-import { accountInitials } from '../../lib/identity';
+import { accountInitials, isUnchosenName, ownName } from '../../lib/identity';
 import { onboardingStep, shouldHoldForOnboarding } from '../../lib/onboarding';
 import { groupTrips, LATER_SHOWN } from '../../lib/tripGroups';
 import { hideSplash } from '../../lib/splash';
@@ -299,7 +299,7 @@ export default function TripsScreen() {
         {people.map((person) => (
           <NavRow
             key={person.id}
-            title={person.name}
+            title={ownName(person.name, person.id === personId)}
             // Someone else with their own account, or on their way to one. You are neither.
             meta={
               person.id === personId
@@ -369,9 +369,11 @@ export default function TripsScreen() {
       <NameSheet
         visible={Boolean(editing)}
         // The person, not "Rename": this sheet also invites them.
-        title={editing?.name ?? ''}
+        title={editing ? ownName(editing.name, editing.id === personId) : ''}
         label="Name"
-        initialValue={editing?.name ?? ''}
+        placeholder={editing?.id === personId ? 'Your name' : 'Jordan'}
+        // A name the app wrote ("Me", an email) starts blank, or the field reads as an email field.
+        initialValue={editing && !isUnchosenName(editing.name) ? editing.name : ''}
         onSubmit={(name) => editing && renamePerson(editing.id, name)}
         onClose={() => setEditing(null)}
       >

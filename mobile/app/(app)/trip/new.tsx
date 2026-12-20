@@ -4,16 +4,17 @@ import { ActivityIndicator, View } from 'react-native';
 import { useLive } from '../../../lib/db';
 import { peopleQuery, reflectionsQuery, tripsQuery } from '../../../lib/queries';
 import { useHousehold, useSession } from '../../../lib/useSession';
-import { addSuggestedItems, createTrip } from '../../../lib/trips';
+import { addSuggestedItems, createTrip, renameTrip } from '../../../lib/trips';
 import { SUGGESTION_BUDGET, dismissedNames } from '../../../lib/itemSeeds';
 import { namesOnList, suggestFor } from '../../../lib/suggest';
 import { verdictsFrom } from '../../../lib/reflections';
 import { shapeOf } from '../../../lib/similarity';
+import { listTitle } from '../../../lib/identity';
 import { SuggestedList } from '../../../components/SuggestedList';
 import { SignInSheet } from '../../../components/SignInSheet';
 import { FIELD_PROMPT, TripField, type FieldKey } from '../../../components/TripFields';
 import { useTripEditor, type LoadedTrip } from '../../../components/useTripEditor';
-import { BackLink, Button, Input, Screen, Text, useTheme } from '../../../design';
+import { BackLink, Button, Footer, Input, Screen, Text, useTheme } from '../../../design';
 
 /**
  * Making a trip, one question at a time.
@@ -105,17 +106,29 @@ export default function NewTripScreen() {
     () =>
       [...(trip?.lists ?? [])]
         .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
-        .map((l) => ({ id: l.id, name: l.name, ownerId: l.owner?.id })),
-    [trip?.lists],
+        .map((l) => ({
+          id: l.id,
+          name: listTitle(l, personId),
+          ownerId: l.owner?.id,
+        })),
+    [trip?.lists, personId],
   );
 
   /**
    * Creates the trip and moves on. Everyone starts going: a household's default trip is the
    * whole household, and deselecting the one who's staying home is a smaller ask than picking
    * three people every time.
+   *
+   * Back at the name with the trip already made, Start is an edit: making a second trip here
+   * left every answer behind on the first one.
    */
   async function begin() {
     if (!householdId || !trimmed || creating) return;
+    if (tripId) {
+      if (trimmed !== trip?.name) await renameTrip(tripId, trimmed);
+      setStep(1);
+      return;
+    }
     setCreating(true);
     setFirstTrip((data?.trips?.length ?? 0) === 0);
     const id = await createTrip({ householdId, name: trimmed, attendees: people });
@@ -175,12 +188,12 @@ export default function NewTripScreen() {
             </Text>
           </View>
 
-          <View style={{ marginTop: 'auto', gap: t.space.xs }}>
+          <Footer>
             <Button label="Keep my trips" onPress={() => setSigningIn(true)} full />
             {/* Never a dead end. The card on the home screen and the avatar both keep this
                 available, so "not now" costs nothing and means what it says. */}
             <Button label="Not now" variant="ghost" onPress={leave} full />
-          </View>
+          </Footer>
         </View>
       ) : step === 0 ? (
         <View style={{ paddingHorizontal: t.space.lg, gap: t.space.lg, flex: 1 }}>
@@ -194,7 +207,7 @@ export default function NewTripScreen() {
             returnKeyType="next"
             onSubmitEditing={begin}
           />
-          <View style={{ marginTop: 'auto', gap: t.space.sm }}>
+          <Footer style={{ gap: t.space.sm }}>
             <Button
               label={isReady ? 'Start' : 'Starting…'}
               onPress={begin}
@@ -202,7 +215,7 @@ export default function NewTripScreen() {
               loading={creating}
               full
             />
-          </View>
+          </Footer>
         </View>
       ) : trip && isReview ? (
         <View style={{ gap: t.space.lg, flex: 1 }}>
@@ -305,13 +318,13 @@ function StepBody({
 
       <TripField field={field} people={people} {...editor} />
 
-      <View style={{ marginTop: 'auto', gap: t.space.xs }}>
+      <Footer>
         {/* Always "Next", answered or not. An earlier version said "Not this trip" when nothing
             was picked, on the theory that naming the skip was friendlier — it read as the app
             rejecting the trip. Moving on IS the skip; it doesn't need announcing. */}
         <Button label={isLast ? 'Done' : 'Next'} onPress={onNext} full />
         {!isLast ? <Button label="Skip the rest" variant="ghost" onPress={onSkip} full /> : null}
-      </View>
+      </Footer>
     </View>
   );
 }

@@ -47,6 +47,43 @@ export function initialsOf(name?: string | null): string | undefined {
 const PLACEHOLDER_NAMES = new Set(['me']);
 
 /**
+ * True for a name the app wrote rather than a person: "Me", or the email the server names an
+ * account by until someone picks a name (a real name never has an @ in it).
+ */
+export function isUnchosenName(name?: string | null): boolean {
+  const lower = name?.trim().toLowerCase() ?? '';
+  return !lower || PLACEHOLDER_NAMES.has(lower) || lower.includes('@');
+}
+
+/**
+ * A name as it reads on your own phone.
+ *
+ * - Yours, while it's still the app's stand-in, is "Me": the email is how OTHER people tell you
+ *   apart, and on your own screen it reads like an email field.
+ * - Everyone else's shows as stored, email included, since that's the only name they have yet.
+ *
+ * @param isSelf whether the name belongs to the signed-in person (their person row or list)
+ */
+export function ownName(name: string, isSelf: boolean): string {
+  return isSelf && isUnchosenName(name) ? 'Me' : name;
+}
+
+/**
+ * A list's title on your own phone.
+ *
+ * A list is titled with its owner's name when it's made. While that title is still a stand-in
+ * (an email, "Me"), the owner's current name reads better; your own list reads as "Me" until
+ * you've picked a name.
+ */
+export function listTitle(
+  list: { name: string; owner?: { id: string; name: string } | null },
+  selfId?: string | null,
+): string {
+  const name = list.owner && isUnchosenName(list.name) ? list.owner.name : list.name;
+  return ownName(name, Boolean(list.owner) && list.owner?.id === selfId);
+}
+
+/**
  * The mark for the avatar, or undefined when a generic glyph is the honest answer.
  *
  * Falls back to the EMAIL rather than to the placeholder name, because the email is the only

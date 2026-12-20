@@ -23,6 +23,7 @@ export { Chevron } from './components/Chevron';
 export { Chip, AddChip, PersonChips } from './components/Chip';
 export { Avatar } from './components/Avatar';
 export { Screen } from './components/Screen';
+export { Footer, KeyboardDoneBar } from './components/Keyboard';
 export { SectionHeader } from './components/SectionHeader';
 export { Sheet } from './components/Sheet';
 export { EmptyState } from './components/EmptyState';

@@ -8,10 +8,12 @@ import { addPerson, finishOnboarding, renameHousehold, renamePerson } from '../.
 import { SignInSheet } from '../../components/SignInSheet';
 import { NameSheet } from '../../components/NameSheet';
 import { hideSplash } from '../../lib/splash';
+import { isUnchosenName, ownName } from '../../lib/identity';
 import {
   AddRow,
   BackLink,
   Button,
+  Footer,
   Input,
   NavRow,
   Screen,
@@ -74,6 +76,15 @@ export default function WelcomeScreen() {
     router.replace('/(app)/trip/new');
   }
 
+  /**
+   * Out of setup without a trip. For someone who has nothing to set up — a person invited into
+   * a household they haven't signed in to yet — and for anyone who'd rather look around first.
+   */
+  function skip() {
+    if (profileId) finishOnboarding(profileId);
+    router.replace('/(app)');
+  }
+
   if (!householdId) {
     return (
       <View style={{ flex: 1, backgroundColor: t.color.bg, justifyContent: 'center' }}>
@@ -94,18 +105,20 @@ export default function WelcomeScreen() {
             </Text>
           </View>
 
-          <View style={{ marginTop: 'auto', gap: t.space.xs }}>
+          <Footer>
             <Button label="Get started" onPress={() => setStep(1)} full />
             {/* The one thing a brand new user can't be asked to know is whether they're brand
                 new. So this is offered rather than detected — and once they sign in, their
-                profile arrives already onboarded and the rest of this never appears. */}
+                profile arrives already onboarded and the rest of this never appears. An invite
+                is accepted the same way, by signing in with the address it went to, so it's
+                named here: someone invited has no account and wouldn't think this was theirs. */}
             <Button
-              label="I already have an account"
+              label="I have an account or an invite"
               variant="ghost"
               onPress={() => setSigningIn(true)}
               full
             />
-          </View>
+          </Footer>
         </View>
       ) : step === 1 ? (
         <View style={{ paddingHorizontal: t.space.lg, gap: t.space.lg, flex: 1 }}>
@@ -126,7 +139,7 @@ export default function WelcomeScreen() {
             returnKeyType="next"
             onSubmitEditing={() => setStep(2)}
           />
-          <View style={{ marginTop: 'auto', gap: t.space.xs }}>
+          <Footer>
             <Button
               label="Next"
               onPress={() => {
@@ -135,7 +148,8 @@ export default function WelcomeScreen() {
               }}
               full
             />
-          </View>
+            <Button label="Skip setup" variant="ghost" onPress={skip} full />
+          </Footer>
         </View>
       ) : (
         <View style={{ gap: t.space.lg, flex: 1 }}>
@@ -154,7 +168,7 @@ export default function WelcomeScreen() {
               {people.map((person) => (
                 <NavRow
                   key={person.id}
-                  title={person.name}
+                  title={ownName(person.name, person.id === personId)}
                   // The bootstrap calls the first person "Me". Renaming it here is the natural
                   // moment: it's the only screen where the word sits next to real names.
                   meta={person.id === personId ? 'You' : undefined}
@@ -165,9 +179,10 @@ export default function WelcomeScreen() {
             </View>
           </View>
 
-          <View style={{ paddingHorizontal: t.space.lg, marginTop: 'auto', gap: t.space.xs }}>
+          <Footer style={{ paddingHorizontal: t.space.lg }}>
             <Button label="Start my first trip" onPress={done} full />
-          </View>
+            <Button label="Skip for now" variant="ghost" onPress={skip} full />
+          </Footer>
         </View>
       )}
 
@@ -195,8 +210,10 @@ export default function WelcomeScreen() {
       <NameSheet
         visible={Boolean(editing)}
         title="Name"
-        placeholder="Jordan"
-        initialValue={editing?.name ?? ''}
+        label="Name"
+        placeholder={editing?.id === personId ? 'Your name' : 'Jordan'}
+        // A name the app wrote ("Me", an email) starts blank, or the field reads as an email field.
+        initialValue={editing && !isUnchosenName(editing.name) ? editing.name : ''}
         onSubmit={(next) => editing && renamePerson(editing.id, next)}
         onClose={() => setEditing(null)}
       />

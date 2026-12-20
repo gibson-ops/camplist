@@ -4,6 +4,7 @@ import { planAttendees, type TripList } from './attendees';
 import { withExpanded, type ListPrefs } from './listPrefs';
 import type { MergeEntity, MergePlan, StrandedHousehold } from './merge';
 import * as t from './schema';
+import { isUnchosenName } from './identity';
 
 /**
  * Every write the trip screens make. Screens call these; they never write inline, so the shape
@@ -777,8 +778,32 @@ export function finishOnboarding(profileId: string) {
   return setProfile(profileId, { onboardedAt: new Date() });
 }
 
+/**
+ * Renames a person, and the lists that still carry the name they were given.
+ *
+ * A person's list is titled with their name when it's made, so it follows the rename when it
+ * still holds the old name, or a name the app wrote ("Me", the email the server stands in with).
+ * A list somebody retitled keeps its title.
+ */
 export async function renamePerson(personId: string, name: string) {
-  return db.update(t.people).set({ name }).where(eq(t.people.id, personId));
+  return db.transaction(async (tx) => {
+    const [person] = await tx.select().from(t.people).where(eq(t.people.id, personId));
+    await tx.update(t.people).set({ name }).where(eq(t.people.id, personId));
+
+    const owned = await tx.select().from(t.lists).where(eq(t.lists.ownerId, personId));
+    const follow = owned.filter((list) => list.name === person?.name || isUnchosenName(list.name));
+    if (follow.length) {
+      await tx
+        .update(t.lists)
+        .set({ name })
+        .where(
+          inArray(
+            t.lists.id,
+            follow.map((list) => list.id),
+          ),
+        );
+    }
+  });
 }
 
 /**

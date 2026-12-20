@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
-import { Button, CheckRow, SectionHeader, Text, useTheme } from '../design';
+import { Button, CheckRow, Footer, SectionHeader, Text, useTheme } from '../design';
 import { slugify } from '../lib/tripMeta';
 import { planSuggestions, type PlannedItem, type TargetList } from '../lib/itemSeeds';
 import type { Suggestion } from '../lib/suggest';
@@ -112,7 +112,7 @@ export function SuggestedList({
         </Text>
       ) : null}
 
-      <View style={{ marginTop: 'auto', gap: t.space.xs, paddingTop: t.space.lg }}>
+      <Footer style={{ paddingTop: t.space.lg }}>
         <Button
           label={
             chosen.length
@@ -129,7 +129,7 @@ export function SuggestedList({
           full
         />
         <Button label="Skip for now" variant="ghost" onPress={onSkip} full />
-      </View>
+      </Footer>
     </View>
   );
 }

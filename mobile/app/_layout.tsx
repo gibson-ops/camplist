@@ -3,8 +3,9 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { ThemeProvider, useFonts } from '../design';
+import { KeyboardDoneBar, ThemeProvider, useFonts } from '../design';
 import { tuneWebViewport } from '../lib/webChrome';
 // Imported for its side effect: holds the native launch screen open at module load, before the
 // first frame. A destination screen calls hideSplash() once it knows where you are going.
@@ -29,10 +30,13 @@ export default function RootLayout() {
     // phone. Anything inside a Modal needs its own root — see design/components/Sheet.tsx.
     <GestureHandlerRootView style={StyleSheet.absoluteFill}>
       <SafeAreaProvider>
-        <ThemeProvider>
-          <StatusBar style="auto" />
-          <Stack screenOptions={{ headerShown: false }} />
-        </ThemeProvider>
+        <KeyboardProvider>
+          <ThemeProvider>
+            <StatusBar style="auto" />
+            <Stack screenOptions={{ headerShown: false }} />
+            <KeyboardDoneBar />
+          </ThemeProvider>
+        </KeyboardProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

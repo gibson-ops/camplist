@@ -83,4 +83,47 @@ describe('TagPickerSheet', () => {
     await fireEvent.press(view.getByLabelText('FISHING'));
     expect(onToggle).toHaveBeenCalledWith('FISHING');
   });
+
+  /**
+   * Picking a tag makes it "used", which used to move it to the front while the sheet was still
+   * open — the list shifted under the finger on every tap. The order holds until the next open.
+   */
+  it('keeps the order while open and re-sorts on the next open', async () => {
+    const chipOrder = (view: Awaited<ReturnType<typeof renderWithTheme>>) =>
+      view.getAllByRole('checkbox').map((node) => node.props.accessibilityLabel);
+    const sheet = (selected: string[], used: string[], visible = true) => (
+      <TagPickerSheet
+        {...props}
+        visible={visible}
+        selected={selected}
+        used={used}
+        onToggle={jest.fn()}
+      />
+    );
+
+    const view = await renderWithTheme(sheet([], []));
+    const before = chipOrder(view);
+
+    // What the trip screen hands back after "Golf" is tapped: picked, and now in use.
+    await view.rerender(sheet(['Golf'], ['Golf']));
+    expect(chipOrder(view)).toEqual(before);
+
+    await view.rerender(sheet(['Golf'], ['Golf'], false));
+    await view.rerender(sheet(['Golf'], ['Golf']));
+    expect(chipOrder(view)[0]).toBe('Golf');
+  });
+
+  it('closes once a new tag is created, so a second tap cannot take it back off', async () => {
+    const onToggle = jest.fn();
+    const onClose = jest.fn();
+    const view = await renderWithTheme(
+      <TagPickerSheet {...props} used={[]} onToggle={onToggle} onClose={onClose} />,
+    );
+
+    await fireEvent.changeText(view.getByPlaceholderText('Rockhounding'), 'Christmas');
+    await fireEvent.press(view.getByLabelText('Add "Christmas"'));
+
+    expect(onToggle).toHaveBeenCalledWith('Christmas');
+    expect(onClose).toHaveBeenCalled();
+  });
 });

@@ -40,3 +40,8 @@ jest.mock('@expo/ui', () => {
     RNHostView: ({ children }: { children: React.ReactNode }) => children,
   };
 });
+
+// The keyboard library's native module, swapped for the mock it ships for exactly this.
+jest.mock('react-native-keyboard-controller', () =>
+  require('react-native-keyboard-controller/jest'),
+);

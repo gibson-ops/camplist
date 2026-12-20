@@ -1,4 +1,4 @@
-import { accountInitials, accountLabel, initialsOf } from './identity';
+import { accountInitials, accountLabel, initialsOf, listTitle, ownName } from './identity';
 
 describe('initialsOf', () => {
   it('takes the first letter of the first and last words', () => {
@@ -104,5 +104,34 @@ describe('accountLabel', () => {
 
   it('never renders an empty line', () => {
     expect(accountLabel({ name: '   ', isGuest: false })).toBe('Signed in');
+  });
+});
+
+describe('ownName', () => {
+  /** Your email on your own screen reads like an email field; others need it to tell you apart. */
+  it('shows your own stand-in name as "Me" and leaves everyone else alone', () => {
+    expect(ownName('sam@example.com', true)).toBe('Me');
+    expect(ownName('Me', true)).toBe('Me');
+    expect(ownName('Sam', true)).toBe('Sam');
+    expect(ownName('alex@example.com', false)).toBe('alex@example.com');
+  });
+});
+
+describe('listTitle', () => {
+  const sam = { id: 'p-sam', name: 'Sam' };
+
+  it('reads a stand-in title as the owner’s current name', () => {
+    expect(listTitle({ name: 'sam@example.com', owner: sam }, 'p-other')).toBe('Sam');
+    expect(listTitle({ name: 'sam@example.com', owner: sam }, 'p-sam')).toBe('Sam');
+  });
+
+  it('keeps a title someone chose, and a shared list’s name', () => {
+    expect(listTitle({ name: 'Camera bag', owner: sam }, 'p-sam')).toBe('Camera bag');
+    expect(listTitle({ name: 'Shared', owner: null }, 'p-sam')).toBe('Shared');
+  });
+
+  it('shows your own list as "Me" until you pick a name', () => {
+    const unnamed = { id: 'p-sam', name: 'sam@example.com' };
+    expect(listTitle({ name: 'sam@example.com', owner: unnamed }, 'p-sam')).toBe('Me');
   });
 });
