@@ -84,7 +84,7 @@ The timestamp form is what sync config edition 3 sends; the test in `test/upload
 **Postgres driver, chosen by host.** When `DATABASE_URL`'s host ends in `neon.tech`, the API uses
 `@neondatabase/serverless`'s `Pool` (WebSockets); otherwise plain `pg`. Both are pg-compatible
 and support the interactive transaction `/upload` and Better Auth need, which Neon's HTTP
-driver doesn't. Not yet run against Neon: the first Railway deploy is the test.
+driver doesn't.
 
 ### PowerSync
 
@@ -107,8 +107,25 @@ no _outbound_ traffic, so the API sends nothing while idle:
 - no telemetry SDK, no timers: nothing in the server's dependencies calls `setInterval`;
 - logs go to stdout.
 
-Deploy: Dockerfile `api/Dockerfile`, build context the repo root, pre-deploy command
-`npm run migrate` (applies the committed migrations in `drizzle/`; a no-op when there are none).
+Production runs in the Railway project `camplist` (Gibson Ops workspace, `us-west2`) on Neon
+project `camplist` (`aws-us-west-2`). Secrets live in Infisical project `camplist`, env `prod`.
+
+| Service     | Host                           | Sleeps |
+| ----------- | ------------------------------ | ------ |
+| `api`       | `https://api.getcamplist.com`  | yes    |
+| `powersync` | `https://sync.getcamplist.com` | no     |
+
+Deploy: Dockerfile `api/Dockerfile`, pre-deploy command `npm run migrate` (applies the committed
+migrations in `drizzle/`; a no-op when there are none). The services aren't linked to GitHub, so
+a deploy is a `railway up`, authenticated by the project token `RAILWAY_TOKEN` in Infisical.
+Uploading from the repo root fails ("prefix not found"), so upload a clean copy holding only
+`api/` (the service's `RAILWAY_DOCKERFILE_PATH` is `api/Dockerfile`):
+
+```bash
+rm -rf /tmp/cl-api-ctx && mkdir /tmp/cl-api-ctx && git archive HEAD api | tar -x -C /tmp/cl-api-ctx
+railway up /tmp/cl-api-ctx --path-as-root --service api --environment production --detach
+railway up powersync --path-as-root --service powersync --environment production --detach
+```
 
 **PowerSync is always on.** It holds Postgres' logical replication stream open, so it can't
 sleep, and it keeps Neon's compute awake too. Budget for both running all the time.
