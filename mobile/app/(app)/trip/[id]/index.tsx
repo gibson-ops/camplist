@@ -4,6 +4,7 @@ import { ActivityIndicator, Pressable, View } from 'react-native';
 import { useLive } from '../../../../lib/db';
 import { peopleQuery, reflectionsQuery, tripsQuery } from '../../../../lib/queries';
 import { useHousehold, useSession } from '../../../../lib/useSession';
+import type { Stage } from '../../../../lib/schema';
 import { listTitle } from '../../../../lib/identity';
 import { isExpanded } from '../../../../lib/listPrefs';
 import {
@@ -24,7 +25,7 @@ import { checkPrompt } from '../../../../lib/checkReasons';
 import { isContentChecked } from '../../../../lib/kitChecks';
 import { applyOrder, packOrder } from '../../../../lib/packOrder';
 import { useResortSignal } from '../../../../lib/useFrozenOrder';
-import { dismissedNames, type ItemSeed } from '../../../../lib/itemSeeds';
+import { dismissedNames, isDismissal, type ItemSeed } from '../../../../lib/itemSeeds';
 import { namesOnList, suggestFor } from '../../../../lib/suggest';
 import { nameCorpus } from '../../../../lib/itemNames';
 import { placesOnTrip } from '../../../../lib/places';
@@ -48,7 +49,15 @@ import {
 
 /** What the add sheet is currently pointed at. */
 type AddTarget =
-  | { kind: 'item'; listId: string; listName: string; shared: boolean; nextOrder: number }
+  | {
+      kind: 'item';
+      listId: string;
+      listName: string;
+      shared: boolean;
+      /** The owner's stage on a person's list; see `ItemSeed.for`. */
+      stage?: Stage;
+      nextOrder: number;
+    }
   | { kind: 'content'; parentId: string; kitName: string; nextOrder: number };
 
 /**
@@ -150,7 +159,7 @@ export default function TripScreen() {
   const allItems = useMemo(() => lists.flatMap((l) => l.items), [lists]);
 
   const dismissals = useMemo(
-    () => (data?.reflections ?? []).filter((r) => r.kind === 'dismissed'),
+    () => (data?.reflections ?? []).filter((r) => isDismissal(r.kind)),
     [data?.reflections],
   );
 
@@ -165,7 +174,7 @@ export default function TripScreen() {
     trip !== undefined &&
     isFinished(trip) &&
     needsAnswer(lists).length > 0 &&
-    !(data?.reflections ?? []).some((r) => r.trip?.id === trip.id && r.kind !== 'dismissed');
+    !(data?.reflections ?? []).some((r) => r.trip?.id === trip.id && !isDismissal(r.kind));
   const packed = allItems.filter((i) => i.state !== 'unpacked').length;
 
   const summary = tripSummary({
@@ -199,6 +208,7 @@ export default function TripScreen() {
       // goes on the shared list; a sleeping bag is something each of you brings your own of,
       // so it goes on yours. Neither belongs on the other.
       sharing: addTarget.shared ? 'one' : 'each',
+      stages: addTarget.shared ? undefined : [addTarget.stage ?? 'adult'],
     });
   }, [trip, history?.trips, allItems, data?.reflections, dismissals, addTarget]);
 
@@ -238,13 +248,15 @@ export default function TripScreen() {
     () =>
       addTarget
         ? placesOnTrip(
-            lists,
+            // Titled as the screen shows them, so a note names Brooke rather than her email.
+            lists.map((list) => ({ ...list, name: listTitle(list, personId) })),
             addTarget.kind === 'content'
               ? { parentId: addTarget.parentId }
               : { listId: addTarget.listId },
+            personId,
           )
         : [],
-    [lists, addTarget],
+    [lists, addTarget, personId],
   );
 
   /** Kit contents are nested, so a tapped child has to be findable without walking the tree. */
@@ -536,6 +548,7 @@ export default function TripScreen() {
                       listId: list.id,
                       listName: list.name,
                       shared: !list.owner,
+                      stage: list.owner?.stage ?? undefined,
                       nextOrder,
                     })
                   }

@@ -1,3 +1,4 @@
+import type { Stage } from './schema';
 import { dedupeTags, slugify } from './tripMeta';
 
 /**
@@ -30,15 +31,23 @@ export type ItemSeed = {
    * (a seed from the table, a wished-for thing). See `planSuggestions` for what it decides.
    */
   owners?: string[];
+  /**
+   * Who an `each` item is for, by stage; absent means everyone. A toddler's list wants a
+   * toothbrush and a car seat, not a phone charger or a fishing license.
+   */
+  for?: Stage[];
 };
+
+const GROWN: Stage[] = ['adult', 'teen'];
 
 /** True of any trip, however it's described. The floor, not a category. */
 const ALWAYS: ItemSeed[] = [
-  { name: 'Phone charger', sharing: 'each' },
+  { name: 'Phone charger', sharing: 'each', for: GROWN },
   { name: 'Toothbrush', sharing: 'each' },
   { name: 'Medications', sharing: 'each' },
   { name: 'Sunglasses', sharing: 'each' },
   { name: 'Water bottle', sharing: 'each' },
+  { name: 'Favorite toy', sharing: 'each', for: ['kid'] },
 ];
 
 /**
@@ -96,7 +105,7 @@ const ITEMS_BY_TAG: Record<string, ItemSeed[]> = {
   backpacking: [
     { name: 'Backpack', sharing: 'each' },
     { name: 'Water filter' },
-    { name: 'Trekking poles', sharing: 'each' },
+    { name: 'Trekking poles', sharing: 'each', for: GROWN },
     { name: 'Dehydrated meals', consumable: true },
   ],
   dispersed: [{ name: 'Water jugs' }, { name: 'Shovel' }, { name: 'Trash bags', consumable: true }],
@@ -105,19 +114,19 @@ const ITEMS_BY_TAG: Record<string, ItemSeed[]> = {
   hotel: [{ name: 'Swimsuit', sharing: 'each' }],
   rental: [{ name: 'Towel', sharing: 'each' }, { name: 'Dish soap', consumable: true }],
   'with-family-or-friends': [{ name: 'Host gift' }, { name: 'Air mattress' }],
-  hostel: [{ name: 'Padlock', sharing: 'each' }, { name: 'Flip flops', sharing: 'each' }],
+  hostel: [{ name: 'Padlock', sharing: 'each', for: GROWN }, { name: 'Flip flops', sharing: 'each' }],
 
   // --- getting there ---
-  driving: [{ name: 'Phone mount' }, { name: 'Snacks', consumable: true }, { name: 'Jumper cables' }],
+  driving: [{ name: 'Phone mount' }, { name: 'Snacks', consumable: true }, { name: 'Jumper cables' }, { name: 'Car seat', sharing: 'each', for: ['kid'] }],
   flying: [
-    { name: 'ID or passport', sharing: 'each' },
-    { name: 'Liquids bag', sharing: 'each' },
+    { name: 'ID or passport', sharing: 'each', for: GROWN },
+    { name: 'Liquids bag', sharing: 'each', for: GROWN },
     { name: 'Neck pillow', sharing: 'each' },
   ],
 
   // --- what you'll be doing ---
   hiking: [{ name: 'Hiking boots', sharing: 'each' }, { name: 'Day pack' }, { name: 'Trail snacks', consumable: true }],
-  fishing: [{ name: 'Rod and reel', sharing: 'each' }, { name: 'Tackle box' }, { name: 'Fishing license', sharing: 'each' }],
+  fishing: [{ name: 'Rod and reel', sharing: 'each' }, { name: 'Tackle box' }, { name: 'Fishing license', sharing: 'each', for: GROWN }],
   paddling: [{ name: 'Life jackets' }, { name: 'Dry bag' }, { name: 'Paddles' }],
   swimming: [{ name: 'Swimsuit', sharing: 'each' }, { name: 'Towel', sharing: 'each' }],
   beach: [{ name: 'Beach towel', sharing: 'each' }, { name: 'Umbrella' }, { name: 'Sand toys' }],
@@ -139,7 +148,7 @@ const ITEMS_BY_TAG: Record<string, ItemSeed[]> = {
   ceremony: [{ name: 'Outfit', sharing: 'each' }, { name: 'Dress shoes', sharing: 'each' }],
   'eating-out': [{ name: 'Nice outfit', sharing: 'each' }],
   ohv: [{ name: 'Helmets', sharing: 'each' }, { name: 'Goggles', sharing: 'each' }, { name: 'Spare fuel', consumable: true }],
-  hunting: [{ name: 'Hunting license', sharing: 'each' }, { name: 'Blaze orange', sharing: 'each' }],
+  hunting: [{ name: 'Hunting license', sharing: 'each', for: GROWN }, { name: 'Blaze orange', sharing: 'each' }],
   rockhounding: [{ name: 'Rock hammer' }, { name: 'Buckets' }, { name: 'Field guide' }],
 
   // --- what you're up against ---
@@ -168,6 +177,8 @@ const ITEMS_BY_TAG: Record<string, ItemSeed[]> = {
 /** Everything the suggester reads. Tags from every axis, flattened — none of them rank higher. */
 export type ItemContext = {
   tags: string[];
+  /** The stages of the people it's for; a seed meant for none of them is left out. */
+  stages?: Stage[];
   /** Item names already on the trip. Suggesting something you've written down is noise. */
   onList: string[];
   /** Names turned down. See `dismissedNames` for how a dismissal earns its way here. */
@@ -238,9 +249,15 @@ export function suggestItems(ctx: ItemContext, limit = SUGGESTION_BUDGET.inline)
   return [...scored.values()]
     .filter((entry) => !excluded.has(slugify(entry.seed.name)))
     .filter((entry) => !ctx.sharing || (entry.seed.sharing ?? 'one') === ctx.sharing)
+    .filter((entry) => forAnyOf(entry.seed, ctx.stages))
     .sort((a, b) => b.hits - a.hits || a.order - b.order)
     .slice(0, limit)
     .map((entry) => entry.seed);
+}
+
+/** Whether a seed is meant for anyone at one of these stages. No stages known: anyone. */
+export function forAnyOf(seed: ItemSeed, stages?: Stage[]): boolean {
+  return !seed.for || !stages || seed.for.some((stage) => stages.includes(stage));
 }
 
 /**
@@ -251,33 +268,53 @@ export function suggestItems(ctx: ItemContext, limit = SUGGESTION_BUDGET.inline)
  * down on a second trip silences it everywhere: doing it twice is the household saying this
  * isn't for them, and the app should be able to hear that without being told.
  *
- * @param reflections every `dismissed` reflection in the household, each with its trip
+ * A suggestion REPLACED with something else (Diapers changed to Pull-ups) is silenced
+ * everywhere at once: swapping it is already the household saying what they use instead, and
+ * the replacement comes back on its own from the trips it was packed on.
+ *
+ * @param reflections every dismissal reflection in the household (see `isDismissal`), with its trip
  * @param tripId the trip being packed
  */
 export function dismissedNames(
-  reflections: { name?: string; trip?: { id: string } }[],
+  reflections: { name?: string; kind?: string; trip?: { id: string } }[],
   tripId: string,
 ): string[] {
-  const counts = new Map<string, { name: string; trips: Set<string> }>();
+  const counts = new Map<string, { name: string; trips: Set<string>; replaced: boolean }>();
 
   for (const r of reflections) {
     if (!r.name) continue;
     const key = slugify(r.name);
     if (!key) continue;
-    const entry = counts.get(key) ?? { name: r.name, trips: new Set<string>() };
+    const entry = counts.get(key) ?? { name: r.name, trips: new Set<string>(), replaced: false };
     if (r.trip?.id) entry.trips.add(r.trip.id);
+    if (r.kind === 'replaced') entry.replaced = true;
     counts.set(key, entry);
   }
 
   return dedupeTags(
     [...counts.values()]
-      .filter((entry) => entry.trips.has(tripId) || entry.trips.size >= 2)
+      .filter((entry) => entry.replaced || entry.trips.has(tripId) || entry.trips.size >= 2)
       .map((entry) => entry.name),
   );
 }
 
-/** One list a suggestion could land on. The shared list is the one with no owner. */
-export type TargetList = { id: string; name: string; ownerId?: string };
+/** The reflections that turn a suggestion down: unticked (`dismissed`) or swapped (`replaced`). */
+export function isDismissal(kind?: string): boolean {
+  return kind === 'dismissed' || kind === 'replaced';
+}
+
+/**
+ * One list a suggestion could land on. The shared list is the one with no owner.
+ * `packsOwn` marks someone else's list when they have their own account: they get suggestions
+ * in their own app, so nobody pre-fills it for them.
+ */
+export type TargetList = {
+  id: string;
+  name: string;
+  ownerId?: string;
+  stage?: Stage | null;
+  packsOwn?: boolean;
+};
 
 export type PlannedItem = { listId: string; seed: ItemSeed };
 
@@ -297,17 +334,24 @@ export type PlannedItem = { listId: string; seed: ItemSeed };
  */
 export function planSuggestions(seeds: ItemSeed[], lists: TargetList[]): PlannedItem[] {
   const shared = lists.find((l) => !l.ownerId);
-  const personal = lists.filter((l) => l.ownerId);
+  // Someone with their own account packs their own list, so it gets nothing from here.
+  const personal = lists.filter((l) => l.ownerId && !l.packsOwn);
   // Everyone whose packing history this suggestion set speaks for.
   const known = new Set(seeds.flatMap((seed) => seed.owners ?? []));
 
   return seeds.flatMap((seed) => {
+    // Meant for some people only (a car seat, a phone charger): only their lists, never shared.
+    if (seed.for) {
+      return personal
+        .filter((list) => forAnyOf(seed, [list.stage ?? 'adult']))
+        .map((list) => ({ listId: list.id, seed }));
+    }
     if (seed.sharing !== 'each') {
       return shared ? [{ listId: shared.id, seed }] : [];
     }
     // Nobody has a list yet — a solo trip with no attendees. Better on the shared list than
     // nowhere at all.
-    if (!personal.length) return shared ? [{ listId: shared.id, seed }] : [];
+    if (!lists.some((l) => l.ownerId)) return shared ? [{ listId: shared.id, seed }] : [];
 
     // ONLY THE PEOPLE WHO PACK IT. One person's Kindle on four lists is three rows to untick on
     // every trip, and they crowd out what the others actually forget. Someone history has never

@@ -11,7 +11,9 @@ import { onboardingStep, shouldHoldForOnboarding } from '../../lib/onboarding';
 import { groupTrips, LATER_SHOWN } from '../../lib/tripGroups';
 import { hideSplash } from '../../lib/splash';
 import { SignInSheet } from '../../components/SignInSheet';
-import { addPerson, finishOnboarding, renamePerson } from '../../lib/trips';
+import { addPerson, finishOnboarding, renamePerson, setPersonStage } from '../../lib/trips';
+import { StageField } from '../../components/StageField';
+import type { Stage } from '../../lib/schema';
 import { tripSummary } from '../../lib/tripMeta';
 import { NameSheet } from '../../components/NameSheet';
 import { InviteField } from '../../components/InviteField';
@@ -48,10 +50,12 @@ export default function TripsScreen() {
   const [showAllLater, setShowAllLater] = useState(false);
 
   const [newPerson, setNewPerson] = useState(false);
+  const [newStage, setNewStage] = useState<Stage>('adult');
   const [editing, setEditing] = useState<{
     id: string;
     name: string;
     profileId?: string | null;
+    stage?: Stage | null;
   } | null>(null);
 
   const tripRows = useLive(householdId ? tripsQuery({ householdId }) : null);
@@ -313,7 +317,13 @@ export default function TripsScreen() {
             onPress={() => setEditing(person)}
           />
         ))}
-        <AddRow label="Add someone" onPress={() => setNewPerson(true)} />
+        <AddRow
+          label="Add someone"
+          onPress={() => {
+            setNewStage('adult');
+            setNewPerson(true);
+          }}
+        />
       </View>
 
       {/* Data made on this device before signing in, which now belongs to a household the app
@@ -362,7 +372,8 @@ export default function TripsScreen() {
         label="Name"
         placeholder="Sam"
         submitLabel="Add"
-        onSubmit={(name) => householdId && addPerson({ householdId, name })}
+        fields={<StageField value={newStage} onChange={setNewStage} />}
+        onSubmit={(name) => householdId && addPerson({ householdId, name, stage: newStage })}
         onClose={() => setNewPerson(false)}
       />
 
@@ -374,6 +385,17 @@ export default function TripsScreen() {
         placeholder={editing?.id === personId ? 'Your name' : 'Jordan'}
         // A name the app wrote ("Me", an email) starts blank, or the field reads as an email field.
         initialValue={editing && !isUnchosenName(editing.name) ? editing.name : ''}
+        fields={
+          editing ? (
+            <StageField
+              value={editing.stage}
+              onChange={(stage) => {
+                setPersonStage(editing.id, stage);
+                setEditing({ ...editing, stage });
+              }}
+            />
+          ) : null
+        }
         onSubmit={(name) => editing && renamePerson(editing.id, name)}
         onClose={() => setEditing(null)}
       >

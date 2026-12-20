@@ -33,8 +33,11 @@ export type Place = {
   key: string;
   /** The container it is in — a list's name, or a kit's. Shown to the user as written. */
   where: string;
-  /** Which kind of container, so the sheet can say "on the Shared list" or "in Camp kitchen". */
-  kind: 'list' | 'kit';
+  /**
+   * Which kind of container, so the sheet can say "on the Shared list", "on Brooke's list" or
+   * "in Camp kitchen". `mine` is a person's list that belongs to whoever is adding.
+   */
+  kind: 'list' | 'person' | 'mine' | 'kit';
 };
 
 /**
@@ -44,8 +47,8 @@ export type Place = {
  * already in the place you are adding to is the button's business and it says so there; this is
  * only ever about somewhere else.
  *
- * Someone's OWN list is never reported: a toothbrush on Brooke's list is Brooke's, and says
- * nothing about whether you have one. Kits on it still are — a box is packed once for everybody.
+ * A person's list is reported as theirs, so the note can't be read as being about your own:
+ * "in Brooke" was taken to mean the list being added to.
  *
  * Where a name sits in more than one place the first is reported, in the order the lists and
  * items were given — so pass them already sorted, as the trip screen does. One container is
@@ -53,10 +56,12 @@ export type Place = {
  *
  * @param lists the trip's lists, in display order, each with its items in display order
  * @param skip the destination. `listId` when adding to a list, `parentId` when adding into a kit
+ * @param selfId the person adding, whose own list is "your list" rather than a name
  */
 export function placesOnTrip(
   lists: PlacedList[],
   skip: { listId?: string; parentId?: string } = {},
+  selfId?: string | null,
 ): Place[] {
   const found = new Map<string, Omit<Place, 'key'>>();
 
@@ -70,7 +75,10 @@ export function placesOnTrip(
     for (const item of list.items ?? []) {
       // A kit ROW is a name on the list like any other — typing "camp kitchen" when one already
       // exists is exactly the duplicate worth catching.
-      if (list.id !== skip.listId && !list.owner) record(item.name, list.name, 'list');
+      if (list.id !== skip.listId) {
+        const kind = !list.owner ? 'list' : list.owner.id === selfId ? 'mine' : 'person';
+        record(item.name, list.name, kind);
+      }
 
       // Contents are held by the KIT, not by the list under it. That is the whole point: they are
       // on the trip and invisible from here.

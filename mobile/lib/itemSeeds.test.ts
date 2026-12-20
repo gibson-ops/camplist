@@ -157,6 +157,12 @@ describe('dismissedNames', () => {
     ).toEqual(['Bear spray']);
   });
 
+  // Swapping Diapers for Pull-ups already says what this household uses; no second trip needed.
+  it('silences a replaced suggestion everywhere at once', () => {
+    const swapped = { name: 'Diapers', kind: 'replaced', trip: { id: 'trip-1' } };
+    expect(dismissedNames([swapped], 'trip-2')).toEqual(['Diapers']);
+  });
+
   // Twice on ONE trip is one opinion stated twice, not two trips' worth of evidence.
   it('counts trips, not dismissals', () => {
     expect(
@@ -181,6 +187,44 @@ describe('planSuggestions', () => {
   const jared = { id: 'l-jared', name: 'Jared', ownerId: 'p-jared' };
   const brooke = { id: 'l-brooke', name: 'Brooke', ownerId: 'p-brooke' };
   const lists = [shared, jared, brooke];
+
+  /** Hit in use: a toddler got the same list as the adults, phone charger and all. */
+  it('keeps grown-up things off a kid’s list and kid things off everyone else’s', () => {
+    const walker = { id: 'l-walker', name: 'Walker', ownerId: 'p-walker', stage: 'kid' as const };
+    const plan = planSuggestions(
+      [
+        { name: 'Phone charger', sharing: 'each', for: ['adult', 'teen'] },
+        { name: 'Car seat', sharing: 'each', for: ['kid'] },
+        { name: 'Toothbrush', sharing: 'each' },
+      ],
+      [shared, jared, walker],
+    );
+    const on = (listId: string) =>
+      plan.filter((item) => item.listId === listId).map((item) => item.seed.name);
+
+    expect(on('l-jared')).toEqual(['Phone charger', 'Toothbrush']);
+    expect(on('l-walker')).toEqual(['Car seat', 'Toothbrush']);
+    expect(on('l-shared')).toEqual([]);
+  });
+
+  /** Someone with their own account packs for themselves; their list isn't filled for them. */
+  it('leaves the list of someone who packs their own alone', () => {
+    const plan = planSuggestions(
+      [{ name: 'Tent' }, { name: 'Sleeping bag', sharing: 'each' }],
+      [shared, jared, { ...brooke, packsOwn: true }],
+    );
+    expect(plan.map((p) => [p.listId, p.seed.name])).toEqual([
+      ['l-shared', 'Tent'],
+      ['l-jared', 'Sleeping bag'],
+    ]);
+
+    // Even when theirs is the only personal list, their things don't spill onto the shared one.
+    const alone = planSuggestions(
+      [{ name: 'Sleeping bag', sharing: 'each' }],
+      [shared, { ...brooke, packsOwn: true }],
+    );
+    expect(alone).toEqual([]);
+  });
 
   it('puts what belongs to nobody in particular on the shared list', () => {
     const plan = planSuggestions([{ name: 'Tent' }], lists);
@@ -275,5 +319,17 @@ describe('item seeds stay wired to the tag vocabulary', () => {
     // the map private without letting an orphan hide in it.
     for (const tag of known)
       expect(suggestItems(ctx({ tags: [tag] }), 50).length).toBeGreaterThan(0);
+  });
+});
+
+describe('suggestItems by stage', () => {
+  const ctx = { tags: ['driving'], onList: [], dismissed: [] };
+  const names = (stages?: ('adult' | 'teen' | 'kid')[]) =>
+    suggestItems({ ...ctx, stages }, 50).map((seed) => seed.name);
+
+  it('offers a kid’s things only when a kid is coming', () => {
+    expect(names(['adult'])).not.toContain('Car seat');
+    expect(names(['adult', 'kid'])).toContain('Car seat');
+    expect(names(['kid'])).not.toContain('Phone charger');
   });
 });

@@ -4,12 +4,13 @@ import { ActivityIndicator, View } from 'react-native';
 import { useLive } from '../../../lib/db';
 import { peopleQuery, reflectionsQuery, tripsQuery } from '../../../lib/queries';
 import { useHousehold, useSession } from '../../../lib/useSession';
-import { addSuggestedItems, createTrip, renameTrip } from '../../../lib/trips';
-import { SUGGESTION_BUDGET, dismissedNames } from '../../../lib/itemSeeds';
+import { addSuggestedItems, createTrip, dismissSuggestion, renameTrip } from '../../../lib/trips';
+import { SUGGESTION_BUDGET, dismissedNames, isDismissal } from '../../../lib/itemSeeds';
 import { namesOnList, suggestFor } from '../../../lib/suggest';
 import { verdictsFrom } from '../../../lib/reflections';
 import { shapeOf } from '../../../lib/similarity';
 import { listTitle } from '../../../lib/identity';
+import type { Stage } from '../../../lib/schema';
 import { SuggestedList } from '../../../components/SuggestedList';
 import { SignInSheet } from '../../../components/SignInSheet';
 import { FIELD_PROMPT, TripField, type FieldKey } from '../../../components/TripFields';
@@ -87,7 +88,7 @@ export default function NewTripScreen() {
       past: data?.trips ?? [],
       onList: namesOnList((trip.lists ?? []).flatMap((l) => l.items ?? [])),
       dismissed: dismissedNames(
-        (data?.reflections ?? []).filter((r) => r.kind === 'dismissed'),
+        (data?.reflections ?? []).filter((r) => isDismissal(r.kind)),
         trip.id,
       ),
       // The payoff moment for the whole loop: "you wished you'd had a second lantern" arrives
@@ -98,6 +99,7 @@ export default function NewTripScreen() {
         past: data?.trips ?? [],
       }),
       limit: SUGGESTION_BUDGET.review,
+      stages: stagesOn(trip.lists ?? []),
     });
   }, [trip, data?.trips, data?.reflections]);
 
@@ -110,6 +112,8 @@ export default function NewTripScreen() {
           id: l.id,
           name: listTitle(l, personId),
           ownerId: l.owner?.id,
+          stage: l.owner?.stage,
+          packsOwn: !!l.owner?.profileId && l.owner.id !== personId,
         })),
     [trip?.lists, personId],
   );
@@ -229,8 +233,11 @@ export default function NewTripScreen() {
             seeds={suggestions}
             lists={targetLists}
             onSkip={done}
-            onConfirm={(planned) => {
+            onConfirm={(planned, replaced) => {
               addSuggestedItems({ householdId, planned });
+              for (const name of replaced) {
+                dismissSuggestion({ tripId: trip.id, householdId, name, kind: 'replaced' });
+              }
               done();
             }}
           />
@@ -352,4 +359,10 @@ function Steps({ count, at }: { count: number; at: number }) {
       ))}
     </View>
   );
+}
+
+/** Who's on the trip, by stage. A trip with nobody's list yet is a trip for adults. */
+function stagesOn(lists: { owner?: { stage?: Stage | null } | null }[]): Stage[] {
+  const stages = lists.filter((l) => l.owner).map((l) => l.owner?.stage ?? 'adult');
+  return stages.length ? stages : ['adult'];
 }

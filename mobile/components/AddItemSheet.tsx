@@ -426,5 +426,14 @@ export function AddItemSheet({
 /** Where something else on the trip already is, as a chip says it. */
 function placeNote(place?: Place): string | undefined {
   if (!place) return undefined;
-  return place.kind === 'kit' ? `in ${place.where}` : `on the ${place.where} list`;
+  switch (place.kind) {
+    case 'kit':
+      return `in ${place.where}`;
+    case 'mine':
+      return 'on your list';
+    case 'person':
+      return `on ${place.where}’s list`;
+    default:
+      return `on the ${place.where} list`;
+  }
 }

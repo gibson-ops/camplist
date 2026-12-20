@@ -109,6 +109,25 @@ describe('AddItemSheet completions', () => {
     expect(view.getByLabelText('Stove, on the Shared list')).toBeTruthy();
   });
 
+  it('says whose list it is, and calls yours your list', async () => {
+    const view = await renderWithTheme(
+      <AddItemSheet
+        {...props}
+        known={known(['Toothbrush', 3], ['Headlamp', 2])}
+        elsewhere={[
+          { key: 'toothbrush', where: 'Brooke', kind: 'person' },
+          { key: 'headlamp', where: 'Me', kind: 'mine' },
+        ]}
+      />,
+    );
+
+    await fireEvent.changeText(view.getByPlaceholderText('Sleeping bag'), 'tooth');
+    expect(view.getByLabelText('Toothbrush, on Brooke’s list')).toBeTruthy();
+
+    await fireEvent.changeText(view.getByPlaceholderText('Sleeping bag'), 'head');
+    expect(view.getByLabelText('Headlamp, on your list')).toBeTruthy();
+  });
+
   it('fills the field instead of adding when you already have one', async () => {
     const onAdd = jest.fn();
     const view = await renderWithTheme(

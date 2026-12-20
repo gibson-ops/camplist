@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { Button, CheckRow, Footer, SectionHeader, Text, useTheme } from '../design';
+import { NameSheet } from './NameSheet';
 import { slugify } from '../lib/tripMeta';
 import { planSuggestions, type PlannedItem, type TargetList } from '../lib/itemSeeds';
 import type { Suggestion } from '../lib/suggest';
@@ -53,16 +54,29 @@ export function SuggestedList({
 }: {
   seeds: Suggestion[];
   lists: TargetList[];
-  onConfirm: (planned: PlannedItem[]) => void;
+  /** What to add, and the suggested names that were swapped for something else. */
+  onConfirm: (planned: PlannedItem[], replaced: string[]) => void;
   onSkip: () => void;
 }) {
   const t = useTheme();
   const [dropped, setDropped] = useState<Set<string>>(new Set());
+  /**
+   * Suggestions changed before adding: Diapers to Pull-ups. Keyed by row, because an `each` item
+   * is one row per person and swapping it on one list says nothing about the others.
+   */
+  const [renamed, setRenamed] = useState<Map<string, string>>(new Map());
+  const [editing, setEditing] = useState<PlannedItem | null>(null);
 
   const planned = useMemo(() => planSuggestions(seeds, lists), [seeds, lists]);
   const key = (item: PlannedItem) => `${item.listId}:${slugify(item.seed.name)}`;
 
-  const chosen = planned.filter((item) => !dropped.has(key(item)));
+  const nameOf = (item: PlannedItem) => renamed.get(key(item)) ?? item.seed.name;
+  const chosen = planned
+    .filter((item) => !dropped.has(key(item)))
+    .map((item) => ({ ...item, seed: { ...item.seed, name: nameOf(item) } }));
+  const replaced = [
+    ...new Set(planned.filter((item) => renamed.has(key(item))).map((item) => item.seed.name)),
+  ];
 
   /** In list order, so it matches the trip screen: shared first, then each person. */
   const sections = lists
@@ -95,11 +109,12 @@ export function SuggestedList({
             {items.map((item) => (
               <CheckRow
                 key={key(item)}
-                label={item.seed.name}
+                label={nameOf(item)}
                 checked={!dropped.has(key(item))}
                 // Choosing, not packing: nothing here is in a bag yet.
                 meaning="choosing"
                 onChange={() => toggle(item)}
+                onEdit={() => setEditing(item)}
               />
             ))}
           </View>
@@ -112,14 +127,14 @@ export function SuggestedList({
         </Text>
       ) : null}
 
-      <Footer style={{ paddingTop: t.space.lg }}>
+      <Footer style={{ paddingTop: t.space.lg, paddingHorizontal: t.space.lg }}>
         <Button
           label={
             chosen.length
               ? `Add ${chosen.length} item${chosen.length === 1 ? '' : 's'}`
               : 'Add nothing'
           }
-          onPress={() => onConfirm(chosen)}
+          onPress={() => onConfirm(chosen, replaced)}
           full
         />
         <Button
@@ -130,6 +145,33 @@ export function SuggestedList({
         />
         <Button label="Skip for now" variant="ghost" onPress={onSkip} full />
       </Footer>
+
+      <NameSheet
+        visible={Boolean(editing)}
+        title="Change item"
+        label="Item"
+        placeholder={editing?.seed.name}
+        initialValue={editing ? nameOf(editing) : ''}
+        submitLabel="Change"
+        onSubmit={(next) => {
+          if (!editing) return;
+          const row = key(editing);
+          setRenamed((was) => {
+            const map = new Map(was);
+            // Changed back to what was suggested is no change at all.
+            if (next === editing.seed.name) map.delete(row);
+            else map.set(row, next);
+            return map;
+          });
+          // Changing it is choosing it.
+          setDropped((was) => {
+            const set = new Set(was);
+            set.delete(row);
+            return set;
+          });
+        }}
+        onClose={() => setEditing(null)}
+      />
     </View>
   );
 }

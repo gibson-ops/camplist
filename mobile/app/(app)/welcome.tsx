@@ -4,7 +4,15 @@ import { ActivityIndicator, View } from 'react-native';
 import { useLive } from '../../lib/db';
 import { peopleQuery } from '../../lib/queries';
 import { useHousehold, useSession } from '../../lib/useSession';
-import { addPerson, finishOnboarding, renameHousehold, renamePerson } from '../../lib/trips';
+import {
+  addPerson,
+  finishOnboarding,
+  renameHousehold,
+  renamePerson,
+  setPersonStage,
+} from '../../lib/trips';
+import { StageField } from '../../components/StageField';
+import type { Stage } from '../../lib/schema';
 import { SignInSheet } from '../../components/SignInSheet';
 import { NameSheet } from '../../components/NameSheet';
 import { hideSplash } from '../../lib/splash';
@@ -66,7 +74,10 @@ export default function WelcomeScreen() {
   const [signingIn, setSigningIn] = useState(false);
   const [name, setName] = useState('');
   const [addingPerson, setAddingPerson] = useState(false);
-  const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
+  const [newStage, setNewStage] = useState<Stage>('adult');
+  const [editing, setEditing] = useState<{ id: string; name: string; stage?: Stage | null } | null>(
+    null,
+  );
 
   const people = useLive(householdId ? peopleQuery(householdId) : null).data ?? [];
 
@@ -172,10 +183,17 @@ export default function WelcomeScreen() {
                   // The bootstrap calls the first person "Me". Renaming it here is the natural
                   // moment: it's the only screen where the word sits next to real names.
                   meta={person.id === personId ? 'You' : undefined}
-                  onPress={() => setEditing({ id: person.id, name: person.name })}
+                  onPress={() => setEditing(person)}
                 />
               ))}
-              <AddRow label="Add someone" onPress={() => setAddingPerson(true)} isLast />
+              <AddRow
+                label="Add someone"
+                onPress={() => {
+                  setNewStage('adult');
+                  setAddingPerson(true);
+                }}
+                isLast
+              />
             </View>
           </View>
 
@@ -203,7 +221,8 @@ export default function WelcomeScreen() {
         title="Add someone"
         placeholder="Sam"
         submitLabel="Add"
-        onSubmit={(personName) => addPerson({ householdId, name: personName })}
+        fields={<StageField value={newStage} onChange={setNewStage} />}
+        onSubmit={(personName) => addPerson({ householdId, name: personName, stage: newStage })}
         onClose={() => setAddingPerson(false)}
       />
 
@@ -214,6 +233,17 @@ export default function WelcomeScreen() {
         placeholder={editing?.id === personId ? 'Your name' : 'Jordan'}
         // A name the app wrote ("Me", an email) starts blank, or the field reads as an email field.
         initialValue={editing && !isUnchosenName(editing.name) ? editing.name : ''}
+        fields={
+          editing ? (
+            <StageField
+              value={editing.stage}
+              onChange={(stage) => {
+                setPersonStage(editing.id, stage);
+                setEditing({ ...editing, stage });
+              }}
+            />
+          ) : null
+        }
         onSubmit={(next) => editing && renamePerson(editing.id, next)}
         onClose={() => setEditing(null)}
       />

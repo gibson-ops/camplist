@@ -3,6 +3,7 @@ import { suggestFromHistory, type PackedTripRow } from './itemHistory';
 import { shapeOf } from './similarity';
 import type { Verdicts } from './reflections';
 import { slugify, tagsOf } from './tripMeta';
+import type { Stage } from './schema';
 
 /**
  * The one thing screens ask for a packing list.
@@ -48,6 +49,7 @@ const NOVEL_SHARE = 0.5;
  * @param dismissed names turned down; see `dismissedNames` for how one earns its way here
  * @param sharing narrow to one kind, which is how a sheet opened under a person's list knows
  *                that a cooler isn't theirs
+ * @param stages the stages of the people it's for, so a kid-only seed skips a trip of adults
  * @param verdicts what post-trip notes say to push up or down; see `verdictsFrom`
  * @param now injectable so the tests aren't calendar-dependent
  */
@@ -72,6 +74,7 @@ export function suggestFor({
   dismissed = [],
   verdicts,
   sharing,
+  stages,
   limit = SUGGESTION_BUDGET.inline,
   now = Date.now(),
 }: {
@@ -81,6 +84,8 @@ export function suggestFor({
   dismissed?: string[];
   verdicts?: Verdicts;
   sharing?: 'one' | 'each';
+  /** The stages of the people it's for; see `ItemSeed.for`. */
+  stages?: Stage[];
   limit?: number;
   now?: number;
 }): Suggestion[] {
@@ -135,7 +140,7 @@ export function suggestFor({
 
   const seedsFor = (forTags: string[], spokenFor: string[]) =>
     suggestItems(
-      { tags: forTags, onList: [...onList, ...spokenFor], dismissed, sharing },
+      { tags: forTags, stages, onList: [...onList, ...spokenFor], dismissed, sharing },
       limit,
     ).map((seed) => ({ ...seed, from: [] as { id: string; name: string }[] }));
 

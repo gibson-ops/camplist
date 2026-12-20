@@ -534,14 +534,17 @@ export async function dismissSuggestion({
   tripId,
   householdId,
   name,
+  kind = 'dismissed',
 }: {
   tripId: string;
   householdId: string;
   name: string;
+  /** `replaced` when it was swapped for something else; see `dismissedNames`. */
+  kind?: 'dismissed' | 'replaced';
 }) {
   return db.insert(t.reflections).values({
     id: id(),
-    kind: 'dismissed',
+    kind,
     name,
     resolved: false,
     tripId,
@@ -761,8 +764,20 @@ export function setListExpanded({
  * does NOT retroactively give them lists on existing trips — those were seeded when the trip
  * was created, and silently mutating a trip you already packed would be worse than the gap.
  */
-export async function addPerson({ householdId, name }: { householdId: string; name: string }) {
-  return db.insert(t.people).values({ id: id(), name, householdId, createdAt: new Date() });
+export async function addPerson({
+  householdId,
+  name,
+  stage,
+}: {
+  householdId: string;
+  name: string;
+  stage?: t.Stage;
+}) {
+  return db.insert(t.people).values({ id: id(), name, householdId, stage, createdAt: new Date() });
+}
+
+export async function setPersonStage(personId: string, stage: t.Stage) {
+  return db.update(t.people).set({ stage }).where(eq(t.people.id, personId));
 }
 
 /**

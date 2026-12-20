@@ -132,7 +132,14 @@ export const people = sqliteTable('people', {
   createdAt: isoDate('created_at').notNull(),
   // A person MAY correspond to a login (Jared, Brooke) or not (Walker).
   profileId: text('profile_id'),
+  /**
+   * Adult, teen or kid; empty is an adult. Decides which per-person suggestions reach their list:
+   * a toddler needs a toothbrush, not a phone charger or a passport check.
+   */
+  stage: text('stage').$type<Stage>(),
 });
+
+export type Stage = 'adult' | 'teen' | 'kid';
 export const invitations = sqliteTable('invitations', {
   id: text('id').primaryKey(),
   email: text('email').notNull(),

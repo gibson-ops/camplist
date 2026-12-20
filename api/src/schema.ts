@@ -100,6 +100,7 @@ export const people = pgTable(
     householdId: text('household_id'),
     createdAt: date('created_at'),
     profileId: text('profile_id'),
+    stage: text('stage'),
   },
   (t) => indexes('people', [t.householdId, t.profileId]),
 );

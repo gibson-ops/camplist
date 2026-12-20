@@ -22,6 +22,13 @@
       "when": 1797722493558,
       "tag": "0002_invitation_person",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797743575631,
+      "tag": "0003_person_stage",
+      "breakpoints": true
     }
   ]
 }

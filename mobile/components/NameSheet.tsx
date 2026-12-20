@@ -10,6 +10,7 @@ import { ConfirmButton } from './ConfirmButton';
  *
  * @param initialValue prefilled for a rename, empty for a create
  * @param destructive optional delete affordance, armed-then-fired (see ConfirmButton)
+ * @param fields more to fill in before committing, between the field and the button
  * @param children more about the same thing, below the commit (inviting a person, say)
  */
 export function NameSheet({
@@ -22,6 +23,7 @@ export function NameSheet({
   onSubmit,
   onClose,
   destructive,
+  fields,
   children,
 }: {
   visible: boolean;
@@ -33,6 +35,7 @@ export function NameSheet({
   onSubmit: (name: string) => void;
   onClose: () => void;
   destructive?: { label: string; confirmLabel: string; onConfirm: () => void };
+  fields?: ReactNode;
   children?: ReactNode;
 }) {
   const [value, setValue] = useState(initialValue);
@@ -62,6 +65,7 @@ export function NameSheet({
         returnKeyType="done"
         onSubmitEditing={submit}
       />
+      {fields}
       <Button label={submitLabel} onPress={submit} disabled={!trimmed} full />
       {destructive ? (
         <ConfirmButton

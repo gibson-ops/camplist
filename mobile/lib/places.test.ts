@@ -34,26 +34,24 @@ const where = (places: { key: string; where: string }[], key: string) =>
   places.find((p) => p.key === key)?.where;
 
 describe('placesOnTrip', () => {
-  it('names the shared list a top-level item sits on', () => {
-    expect(where(placesOnTrip([shared, mine]), 'tent')).toBe('Shared');
+  it('names the list a top-level item sits on', () => {
+    expect(where(placesOnTrip([shared, mine]), 'headlamp')).toBe('Me');
   });
 
   /**
-   * Hit in use: adding a toothbrush to your own list said it was "in Brooke". Her toothbrush is
-   * hers and says nothing about yours; only her kits are packed for everybody.
+   * Hit in use: "in Brooke" was read as being about the list being added to. Naming whose list it
+   * is, and calling your own "your list", is what keeps the heads-up from reading as a refusal.
    */
-  it('never reports what is on someone’s own list, only the kits on it', () => {
-    const places = placesOnTrip([shared, mine, brookes], { listId: 'l2' });
+  it('says whose list a name is on', () => {
+    const fromBrookes = placesOnTrip([shared, mine, brookes], { listId: 'l1' }, 'p-me');
+    const kind = (key: string) => fromBrookes.find((p) => p.key === key)?.kind;
 
-    expect(where(places, 'toothbrush')).toBeUndefined();
-    expect(where(places, 'wipes')).toBe('Diaper bag');
+    expect(where(fromBrookes, 'toothbrush')).toBe('Brooke');
+    expect(kind('toothbrush')).toBe('person');
+    expect(kind('headlamp')).toBe('mine');
+    expect(kind('wipes')).toBe('kit');
   });
 
-  /**
-   * THE DUPLICATE THAT ACTUALLY GETS MADE. A kit hides its contents behind a collapsed row, so
-   * the matches in the camp kitchen are invisible from the shared list — and the Add button
-   * won't stop you, because a different container is a legitimate place for a second one.
-   */
   it('names the KIT holding a content, not the list under it', () => {
     expect(where(placesOnTrip([shared]), 'matches')).toBe('Camp kitchen');
   });
@@ -66,7 +64,7 @@ describe('placesOnTrip', () => {
     const places = placesOnTrip([shared, mine], { listId: 'l1' });
 
     expect(where(places, 'tent')).toBeUndefined();
-    expect(where(places, 'matches')).toBe('Camp kitchen');
+    expect(where(places, 'headlamp')).toBe('Me');
   });
 
   it('still reports a kit’s contents when adding to the list the kit sits on', () => {

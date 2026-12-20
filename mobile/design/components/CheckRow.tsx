@@ -1,4 +1,6 @@
 import { Pressable, StyleSheet, View } from 'react-native';
+import { Pencil } from 'lucide-react-native';
+import { icon } from '../tokens';
 import { useTheme } from '../ThemeProvider';
 import { Text } from './Text';
 import { StateBox, type BoxMeaning } from './StateBox';
@@ -11,6 +13,8 @@ import { StateBox, type BoxMeaning } from './StateBox';
  * it. The whole row is the target, so the box never has to be aimed at.
  *
  * @param hint one short line explaining the consequence, not a restatement of the label
+ * @param onEdit makes the label a target of its own, with a pencil beside it: tapping the name
+ *               changes it, and the rest of the row still ticks the box
  */
 export function CheckRow({
   label,
@@ -18,6 +22,7 @@ export function CheckRow({
   checked,
   meaning = 'setting',
   onChange,
+  onEdit,
 }: {
   label: string;
   hint?: string;
@@ -29,6 +34,7 @@ export function CheckRow({
    */
   meaning?: BoxMeaning;
   onChange: (next: boolean) => void;
+  onEdit?: () => void;
 }) {
   const t = useTheme();
 
@@ -67,7 +73,22 @@ export function CheckRow({
       </View>
 
       <View style={styles.body}>
-        <Text variant="title">{label}</Text>
+        {onEdit ? (
+          <Pressable
+            onPress={onEdit}
+            accessibilityRole="button"
+            accessibilityLabel={`Change ${label}`}
+            hitSlop={{ top: 8, bottom: 8 }}
+            style={({ pressed }) => [styles.edit, { gap: t.space.xs, opacity: pressed ? 0.5 : 1 }]}
+          >
+            <Text variant="title" style={{ flexShrink: 1 }}>
+              {label}
+            </Text>
+            <Pencil size={14} color={t.color.textMuted} strokeWidth={icon.stroke} />
+          </Pressable>
+        ) : (
+          <Text variant="title">{label}</Text>
+        )}
         {hint ? (
           <Text variant="caption" tone="muted">
             {hint}
@@ -81,4 +102,6 @@ export function CheckRow({
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
   body: { flex: 1, gap: 2, minWidth: 0 },
+  // Only as wide as the name, so the space after it still ticks the box.
+  edit: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', maxWidth: '100%' },
 });
