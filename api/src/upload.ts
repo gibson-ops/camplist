@@ -50,6 +50,7 @@ const RULES: Record<SyncedTableName, Rule> = {
   trips: 'scoped',
   lists: 'scoped',
   items: 'scoped',
+  tasks: 'scoped',
   item_groups: 'scoped',
   group_items: 'scoped',
   reflections: 'scoped',

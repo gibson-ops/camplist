@@ -472,8 +472,13 @@ The last row of a group, and the app's only way to add to a list.
 - **Static:** uppercase Label, muted, on the app background with an optional Numeric count.
 - **Collapsible:** gains a leading chevron (right = closed, down = open) and clears the 44pt
   floor, because it is tapped on every trip screen.
+- **Group header (`strong`):** a trip's lists (Shared, Me, each person) are groups with labeled
+  parts of their own, so their header uses the Title style in normal case, not a Label. Inside
+  the group, on its surface, uppercase Labels name the parts: **Pack** over the items, **To do**
+  over the to-dos (a hairline above it), each with its own count.
 - **A closed section still shows its count.** Collapsed means condensed, never hidden —
-  someone else's list must remain checkable at a glance or people stop trusting the screen.
+  someone else's list must remain checkable at a glance or people stop trusting the screen. An
+  open group leaves its count to Pack, so it isn't shown twice.
 - **Default open state:** yours and the shared list. Everyone else's starts closed. An
   explicit toggle overrides that and persists to the profile; toggling back to the default
   clears the override rather than pinning it.

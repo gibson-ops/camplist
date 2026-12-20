@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { ActivityIndicator, Pressable, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { useLive } from '../../../../lib/db';
 import { peopleQuery, reflectionsQuery, tripsQuery } from '../../../../lib/queries';
 import { useHousehold, useSession } from '../../../../lib/useSession';
@@ -13,11 +13,14 @@ import {
   addKitContent,
   addListForPerson,
   addSuggestedItem,
+  addTask,
   advanceItem,
   setItemChecked,
   deleteItem,
+  deleteTask,
   setListExpanded,
   updateItem,
+  updateTask,
   type PackState,
 } from '../../../../lib/trips';
 import { axesOf, tripSummary } from '../../../../lib/tripMeta';
@@ -35,6 +38,7 @@ import { isFinished, needsAnswer, verdictsFrom } from '../../../../lib/reflectio
 import { shapeOf } from '../../../../lib/similarity';
 import { AddItemSheet } from '../../../../components/AddItemSheet';
 import { ItemSheet, type EditableItem } from '../../../../components/ItemSheet';
+import { NameSheet } from '../../../../components/NameSheet';
 import {
   AddRow,
   Chevron,
@@ -60,6 +64,10 @@ type AddTarget =
     }
   | { kind: 'content'; parentId: string; kitName: string; nextOrder: number };
 
+/** The to-do sheet: adding one to a list, or changing one that's there. */
+type TaskTarget =
+  { kind: 'add'; listId: string; nextOrder: number } | { kind: 'edit'; id: string; name: string };
+
 /**
  * The trip screen: one section per list, one row per thing.
  *
@@ -78,6 +86,7 @@ export default function TripScreen() {
   const [openKits, setOpenKits] = useState<Record<string, boolean>>({});
   const [addTarget, setAddTarget] = useState<AddTarget | null>(null);
   const [editing, setEditing] = useState<EditableItem | null>(null);
+  const [taskTarget, setTaskTarget] = useState<TaskTarget | null>(null);
 
   const tripRows = useLive(tripId && householdId ? tripsQuery({ id: tripId }) : null);
   const peopleRows = useLive(tripId && householdId ? peopleQuery(householdId) : null);
@@ -125,7 +134,11 @@ export default function TripScreen() {
         // Return lists are a separate mode, not a section mixed in with what to bring.
         .filter((l) => l.kind === 'outbound')
         .sort(byOrder)
-        .map((list) => ({ ...list, items: [...(list.items ?? [])].sort(byOrder) })),
+        .map((list) => ({
+          ...list,
+          items: [...(list.items ?? [])].sort(byOrder),
+          tasks: [...(list.tasks ?? [])].sort(byOrder),
+        })),
     [trip?.lists],
   );
 
@@ -441,19 +454,23 @@ export default function TripScreen() {
       {lists.map((list) => {
         const expanded = isExpanded(list.id, list.owner?.id, personId, listPrefs);
         const done = list.items.filter((i) => i.state !== 'unpacked').length;
+        const packCount = list.items.length > 0 ? `${done}/${list.items.length}` : undefined;
         const nextOrder = maxOrder(list.items) + 1;
 
         return (
           <View key={list.id}>
             <SectionHeader
               title={listTitle(list, personId)}
-              count={list.items.length > 0 ? `${done}/${list.items.length}` : undefined}
+              // Open, the count sits on Pack; closed, the header is all that's left to carry it.
+              count={expanded ? undefined : packCount}
               expanded={expanded}
               onToggle={() => toggleList(list, expanded)}
+              strong
             />
 
             {expanded ? (
               <View style={{ backgroundColor: t.color.surface }}>
+                <PartLabel title="Pack" count={packCount} />
                 {list.items.map((item) =>
                   item.group ? (
                     <KitRow
@@ -553,6 +570,38 @@ export default function TripScreen() {
                     })
                   }
                 />
+
+                {/* To-dos sit under the packing items, in the same group, so a to-do has an
+                    owner the way an item does. Done or not: a tick, never the pack cycle. */}
+                <PartLabel
+                  title="To do"
+                  divided
+                  count={
+                    list.tasks.length > 0
+                      ? `${list.tasks.filter((task) => task.done).length}/${list.tasks.length}`
+                      : undefined
+                  }
+                />
+                {list.tasks.map((task) => (
+                  <ItemRow
+                    key={task.id}
+                    name={task.name}
+                    state={task.done ? 'packed' : 'unpacked'}
+                    meaning="checking"
+                    onAdvance={() => updateTask(task.id, { done: !task.done })}
+                    onPress={() => setTaskTarget({ kind: 'edit', id: task.id, name: task.name })}
+                  />
+                ))}
+                <AddRow
+                  label="Add to-do"
+                  onPress={() =>
+                    setTaskTarget({
+                      kind: 'add',
+                      listId: list.id,
+                      nextOrder: maxOrder(list.tasks) + 1,
+                    })
+                  }
+                />
               </View>
             ) : null}
           </View>
@@ -646,6 +695,38 @@ export default function TripScreen() {
         onClose={() => setAddTarget(null)}
       />
 
+      <NameSheet
+        visible={Boolean(taskTarget)}
+        title={taskTarget?.kind === 'edit' ? 'Edit to-do' : 'Add to-do'}
+        placeholder="Stop the mail"
+        initialValue={taskTarget?.kind === 'edit' ? taskTarget.name : ''}
+        submitLabel={taskTarget?.kind === 'edit' ? 'Save' : 'Add'}
+        onSubmit={(name) => {
+          if (taskTarget?.kind === 'edit') updateTask(taskTarget.id, { name });
+          else if (taskTarget && householdId) {
+            addTask({
+              listId: taskTarget.listId,
+              householdId,
+              name,
+              sortOrder: taskTarget.nextOrder,
+            });
+          }
+        }}
+        destructive={
+          taskTarget?.kind === 'edit'
+            ? {
+                label: 'Delete',
+                confirmLabel: 'Tap again to delete',
+                onConfirm: () => {
+                  deleteTask(taskTarget.id);
+                  setTaskTarget(null);
+                },
+              }
+            : undefined
+        }
+        onClose={() => setTaskTarget(null)}
+      />
+
       <ItemSheet
         item={editing}
         onSave={(patch) => editing && updateItem(editing.id, patch)}
@@ -653,6 +734,45 @@ export default function TripScreen() {
         onClose={() => setEditing(null)}
       />
     </Screen>
+  );
+}
+
+/**
+ * Names one part of a list's group (its packing items, its to-dos), on the group's own surface.
+ *
+ * @param divided draws a hairline above, where it follows another part
+ */
+function PartLabel({
+  title,
+  count,
+  divided = false,
+}: {
+  title: string;
+  count?: string;
+  divided?: boolean;
+}) {
+  const t = useTheme();
+  return (
+    <View
+      style={{
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        paddingHorizontal: t.space.lg,
+        paddingTop: t.space.md,
+        paddingBottom: t.space.xs,
+        borderTopWidth: divided ? StyleSheet.hairlineWidth : 0,
+        borderTopColor: t.color.border,
+      }}
+    >
+      <Text variant="label" tone="muted">
+        {title}
+      </Text>
+      {count ? (
+        <Text variant="numeric" tone="muted">
+          {count}
+        </Text>
+      ) : null}
+    </View>
   );
 }
 

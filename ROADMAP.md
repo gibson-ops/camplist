@@ -279,8 +279,10 @@ would be a later pass that restricts — no rework created by skipping them now.
   - A `tasks` table hanging off `lists` (its own entity, per the state machine point), synced
     and upload-checked like `items`.
   - The trip screen's sections read as groups (Shared, Me, each person), each holding packing
-    items and then to-dos. The group headers are minimal today, so this needs a visual-hierarchy
-    pass, designed and approved before it's built.
+    items and then to-dos. Approved layout: the group name in Title case, with "Pack" and "To do"
+    labels inside the group, each with its own count; the group header shows the packing count
+    only while collapsed (DESIGN.md, Section Header). A to-do is ticked done or not done, never
+    the pack cycle.
   - Two add rows per group ("Add item", "Add to-do") rather than one row that has to guess.
 
 - **Final checklist before you leave** — a button, as departure gets close, that walks through

@@ -78,6 +78,7 @@ export type GuestHousehold = {
   itemGroups: { id: string }[];
   groupItems: { id: string }[];
   reflections: { id: string; personId?: string }[];
+  tasks: { id: string }[];
 };
 
 export type MergePlan = {
@@ -106,7 +107,7 @@ export type MergePlan = {
 };
 
 export type MergeEntity =
-  'people' | 'trips' | 'lists' | 'items' | 'itemGroups' | 'groupItems' | 'reflections';
+  'people' | 'trips' | 'lists' | 'items' | 'itemGroups' | 'groupItems' | 'reflections' | 'tasks';
 
 /**
  * What moving a guest household into the signed-in one involves.
@@ -161,6 +162,7 @@ export function planMerge({
       { entity: 'itemGroups', ids: guest.itemGroups.map((g) => g.id) },
       { entity: 'groupItems', ids: guest.groupItems.map((g) => g.id) },
       { entity: 'reflections', ids: guest.reflections.map((r) => r.id) },
+      { entity: 'tasks', ids: guest.tasks.map((task) => task.id) },
     ] satisfies { entity: MergeEntity; ids: string[] }[]
   ).filter((group) => group.ids.length);
 

@@ -338,6 +338,25 @@ export const items = sqliteTable('items', {
   parentId: text('parent_id'),
 });
 // --- reusable kits (the camp kitchen box) ---------------------------------
+/**
+ * Something to do before the trip ("stop the mail", "fill the propane"), on a list beside its
+ * packing items.
+ *
+ * ITS OWN TABLE, NOT AN ITEM WITH A FLAG. An item moves unpacked → packed → loaded, which is a
+ * question of where a thing is; a to-do is done or it isn't. Folding them into `items` would put
+ * to-dos into the pack cycle, the kit gate and the suggestion history, none of which fit them.
+ * See ROADMAP.md, "To-do lists".
+ */
+export const tasks = sqliteTable('tasks', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  done: integer('done', { mode: 'boolean' }).notNull(),
+  sortOrder: real('sort_order'),
+  householdId: text('household_id').notNull(),
+  createdAt: isoDate('created_at').notNull(),
+  listId: text('list_id').notNull(),
+});
+
 export const itemGroups = sqliteTable('item_groups', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),
@@ -514,6 +533,11 @@ export const listsRelations = relations(lists, ({ one, many }) => ({
   trip: one(trips, { fields: [lists.tripId], references: [trips.id] }),
   owner: one(people, { fields: [lists.ownerId], references: [people.id] }),
   items: many(items),
+  tasks: many(tasks),
+}));
+
+export const tasksRelations = relations(tasks, ({ one }) => ({
+  list: one(lists, { fields: [tasks.listId], references: [lists.id] }),
 }));
 
 export const itemsRelations = relations(items, ({ one, many }) => ({

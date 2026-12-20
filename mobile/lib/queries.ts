@@ -12,7 +12,8 @@ import * as t from './schema';
 /**
  * Every trip in a household, with what the screens and the suggestion engine read off it:
  * - `attendees`: the people going, flattened from the trip_attendees join rows.
- * - `lists`, each with its `owner` and `items`; each item with its kit `children` and `group`.
+ * - `lists`, each with its `owner`, `items` and `tasks`; each item with its kit `children` and
+ *   `group`.
  *
  * `children` always comes along, because deleting a trip without them would strand every
  * kit's contents.
@@ -33,6 +34,7 @@ export function tripsQuery(where: { householdId: string } | { id: string }) {
             orderBy: asc(t.items.createdAt),
             with: { children: { orderBy: asc(t.items.createdAt) }, group: true },
           },
+          tasks: { orderBy: asc(t.tasks.createdAt) },
         },
       },
     },
