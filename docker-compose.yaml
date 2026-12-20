@@ -1,0 +1,53 @@
+# Local dev stack: Postgres (the source of truth and PowerSync's bucket storage) and the PowerSync
+# service. The API runs on the host through argo; see api/README.md.
+name: camplist-sync
+
+services:
+  postgres:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: dev
+      POSTGRES_DB: camplist
+    command: ['postgres', '-c', 'wal_level=logical']
+    ports:
+      - '5440:5432'
+    volumes:
+      # 18+ keeps its data in a versioned subdirectory (/var/lib/postgresql/18/docker), so the
+      # volume goes on the parent, not on .../data.
+      - pg_data:/var/lib/postgresql
+      - ./powersync/dev-db:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d camplist']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  powersync:
+    image: journeyapps/powersync-service:1.31.1
+    restart: unless-stopped
+    command: ['start', '-r', 'unified']
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      POWERSYNC_CONFIG_PATH: /config/service.yaml
+      PS_DATA_SOURCE_URI: postgresql://postgres:dev@postgres:5432/camplist
+      PS_DATA_SOURCE_SSLMODE: disable
+      PS_STORAGE_URI: postgresql://powersync_storage_user:dev@postgres:5432/powersync_storage
+      PS_STORAGE_SSLMODE: disable
+      PS_PORT: '8080'
+      # The API runs on the host, not in compose.
+      PS_JWKS_URI: http://host.docker.internal:3001/api/auth/jwks
+      PS_JWT_AUDIENCE: https://cl-sync-powersync.argo.gibsonops.com
+    volumes:
+      - ./powersync/service.yaml:/config/service.yaml:ro
+      - ./powersync/sync-config.yaml:/config/sync-config.yaml:ro
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
+    ports:
+      - '5172:8080'
+
+volumes:
+  pg_data:

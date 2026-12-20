@@ -1,35 +1,31 @@
 {
   "name": "camplist",
-  "private": true,
   "version": "0.1.0",
-  "type": "module",
+  "private": true,
+  "description": "Camplist — trip-scoped packing lists that get smarter every trip",
+  "workspaces": [
+    "mobile"
+  ],
   "scripts": {
-    "dev": "vite",
-    "build": "tsc -b && vite build",
-    "preview": "vite preview"
-  },
-  "dependencies": {
-    "react": "^19.1.1",
-    "react-dom": "^19.1.1",
-    "react-router": "^7.9.2",
-    "idb": "^8.0.3",
-    "class-variance-authority": "^0.7.1",
-    "clsx": "^2.1.1",
-    "lucide-react": "^0.468.0",
-    "tailwind-merge": "^2.6.0",
-    "tailwindcss-animate": "^1.0.7"
+    "mobile": "npm run start -w mobile",
+    "typecheck": "tsc --noEmit && npm run typecheck -w mobile && npm run typecheck --prefix api",
+    "test": "npm run test -w mobile",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "check": "npm run format:check && npm run typecheck && npm run test",
+    "loop": "tsx scripts/loop.ts",
+    "simulate": "tsx scripts/simulate.ts",
+    "prune": "tsx scripts/prune-households.ts",
+    "api": "npm run dev --prefix api",
+    "test:api": "npm test --prefix api"
   },
   "devDependencies": {
-    "@types/node": "^22.10.5",
-    "@types/react": "^19.1.13",
-    "@types/react-dom": "^19.1.9",
-    "@vitejs/plugin-react": "^4.3.4",
-    "autoprefixer": "^10.4.20",
-    "postcss": "^8.5.1",
-    "tailwindcss": "^3.4.17",
-    "typescript": "^5.9.2",
-    "vite": "^7.1.7",
-    "vite-plugin-pwa": "^1.1.0",
-    "vite-tsconfig-paths": "^5.1.4"
+    "@types/node": "^26.6.12",
+    "prettier": "^3.10.3",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

@@ -1,0 +1,30 @@
+name: check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            api/package-lock.json
+
+      # `ci` not `install`: the lockfile is the contract, and a workflow that quietly
+      # resolves different versions than the developer ran is worse than no workflow.
+      - run: npm ci
+      # The API keeps its own lockfile (it deploys alone from api/), so the root install misses it.
+      - run: npm ci --prefix api
+
+      # Typecheck and tests in one step so the job fails on the first real problem
+      # rather than reporting a type error as a mysterious test failure.
+      - run: npm run check

@@ -1,0 +1,30 @@
+# yaml-language-server: $schema=https://unpkg.com/@powersync/service-schema@latest/json-schema/powersync-config.json
+#
+# PowerSync service config. Every deployment-specific value comes from a PS_* environment
+# variable (the service only substitutes names starting with PS_), so the same file serves the
+# local Docker stack and Railway. See api/README.md for the variables.
+# Reference: https://docs.powersync.com/configuration/powersync-service/self-hosted-instances
+replication:
+  connections:
+    - type: postgresql
+      uri: !env PS_DATA_SOURCE_URI
+      sslmode: !env PS_DATA_SOURCE_SSLMODE
+
+# Bucket storage: its own database, on the same server or another (Postgres 14+).
+storage:
+  type: postgresql
+  uri: !env PS_STORAGE_URI
+  sslmode: !env PS_STORAGE_SSLMODE
+
+port: !env PS_PORT::number
+
+sync_config:
+  path: sync-config.yaml
+
+# JWTs come from Better Auth's JWT plugin in the API (EdDSA / Ed25519).
+client_auth:
+  jwks_uri: !env PS_JWKS_URI
+  audience: [!env PS_JWT_AUDIENCE]
+
+telemetry:
+  disable_telemetry_sharing: true
