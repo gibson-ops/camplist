@@ -95,12 +95,10 @@ const config: ExpoConfig = {
     // a release build sets them in eas.json. Public by design: neither is a secret.
     apiUrl: process.env.EXPO_PUBLIC_API_URL ?? 'https://cl-api-powersync.argo.gibsonops.com',
     syncUrl: process.env.EXPO_PUBLIC_SYNC_URL ?? 'https://cl-sync-powersync.argo.gibsonops.com',
-    eas: {
-      // Filled in by `eas init`; kept here so the config shape is obvious.
-      projectId: process.env.EAS_PROJECT_ID,
-    },
+    // The Expo project (@gibson-ops/camplist). Not secrets; every build needs them.
+    eas: { projectId: 'b92e432e-40ca-4a7a-939e-a4c6950c924b' },
   },
-  owner: process.env.EAS_OWNER,
+  owner: 'gibson-ops',
 };
 
 export default config;
