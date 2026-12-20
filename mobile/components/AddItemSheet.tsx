@@ -187,7 +187,7 @@ export function AddItemSheet({
 
   /** Where a name already is, when that is somewhere other than here. */
   const elsewhereBy = useMemo(
-    () => new Map(elsewhere.map((place) => [place.key, place.where])),
+    () => new Map(elsewhere.map((place) => [place.key, place])),
     [elsewhere],
   );
 
@@ -219,8 +219,9 @@ export function AddItemSheet({
        */
       have: present.has(row.key),
       // Phrased here, not in the chip: "in Camp kitchen" is a place, "25 things" is a count, and
-      // only this side knows which.
-      note: elsewhereBy.has(row.key) ? `in ${elsewhereBy.get(row.key)}` : undefined,
+      // only this side knows which. Nothing about elsewhere once it's already here: the button
+      // already says so, and a second note only muddles which one matters.
+      note: present.has(row.key) ? undefined : placeNote(elsewhereBy.get(row.key)),
     }));
 
     // Either kind still leads: both are worth seeing before you add a second one.
@@ -420,4 +421,10 @@ export function AddItemSheet({
       ) : null}
     </Sheet>
   );
+}
+
+/** Where something else on the trip already is, as a chip says it. */
+function placeNote(place?: Place): string | undefined {
+  if (!place) return undefined;
+  return place.kind === 'kit' ? `in ${place.where}` : `on the ${place.where} list`;
 }

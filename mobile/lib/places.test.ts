@@ -16,15 +16,37 @@ const shared: PlacedList = {
 const mine: PlacedList = {
   id: 'l2',
   name: 'Me',
+  owner: { id: 'p-me' },
   items: [{ id: 'i3', name: 'Headlamp' }],
+};
+
+const brookes: PlacedList = {
+  id: 'l3',
+  name: 'Brooke',
+  owner: { id: 'p-brooke' },
+  items: [
+    { id: 'i4', name: 'Toothbrush' },
+    { id: 'i5', name: 'Diaper bag', children: [{ name: 'Wipes' }] },
+  ],
 };
 
 const where = (places: { key: string; where: string }[], key: string) =>
   places.find((p) => p.key === key)?.where;
 
 describe('placesOnTrip', () => {
-  it('names the list a top-level item sits on', () => {
-    expect(where(placesOnTrip([shared, mine]), 'headlamp')).toBe('Me');
+  it('names the shared list a top-level item sits on', () => {
+    expect(where(placesOnTrip([shared, mine]), 'tent')).toBe('Shared');
+  });
+
+  /**
+   * Hit in use: adding a toothbrush to your own list said it was "in Brooke". Her toothbrush is
+   * hers and says nothing about yours; only her kits are packed for everybody.
+   */
+  it('never reports what is on someone’s own list, only the kits on it', () => {
+    const places = placesOnTrip([shared, mine, brookes], { listId: 'l2' });
+
+    expect(where(places, 'toothbrush')).toBeUndefined();
+    expect(where(places, 'wipes')).toBe('Diaper bag');
   });
 
   /**
@@ -44,7 +66,7 @@ describe('placesOnTrip', () => {
     const places = placesOnTrip([shared, mine], { listId: 'l1' });
 
     expect(where(places, 'tent')).toBeUndefined();
-    expect(where(places, 'headlamp')).toBe('Me');
+    expect(where(places, 'matches')).toBe('Camp kitchen');
   });
 
   it('still reports a kit’s contents when adding to the list the kit sits on', () => {

@@ -1,5 +1,6 @@
 import { fireEvent } from '@testing-library/react-native';
 import { renderWithTheme } from '../test/render';
+import { itemKey } from '../lib/itemKey';
 import { AddItemSheet } from './AddItemSheet';
 import type { KnownName } from '../lib/itemNames';
 import type { KitTemplate } from '../lib/kitHistory';
@@ -77,13 +78,35 @@ describe('AddItemSheet completions', () => {
       <AddItemSheet
         {...props}
         known={known(['Matches', 2])}
-        elsewhere={[{ key: 'matches', where: 'Camp kitchen' }]}
+        elsewhere={[{ key: 'matches', where: 'Camp kitchen', kind: 'kit' }]}
       />,
     );
 
     await fireEvent.changeText(view.getByPlaceholderText('Sleeping bag'), 'match');
 
     expect(view.getByLabelText('Matches, in Camp kitchen')).toBeTruthy();
+  });
+
+  it('says nothing about elsewhere once it is already here, and names a list as a list', async () => {
+    // Hit in use: a lantern on your own list AND elsewhere got a note about the other place,
+    // which muddled which of the two mattered.
+    const view = await renderWithTheme(
+      <AddItemSheet
+        {...props}
+        existing={['🔦 Lantern']}
+        known={known(['🔦 Lantern', 3], ['Stove', 2])}
+        elsewhere={[
+          { key: itemKey('🔦 Lantern'), where: 'Shared', kind: 'list' },
+          { key: 'stove', where: 'Shared', kind: 'list' },
+        ]}
+      />,
+    );
+
+    await fireEvent.changeText(view.getByPlaceholderText('Sleeping bag'), 'lantern');
+    expect(view.getByLabelText('🔦 Lantern, already added')).toBeTruthy();
+
+    await fireEvent.changeText(view.getByPlaceholderText('Sleeping bag'), 'stove');
+    expect(view.getByLabelText('Stove, on the Shared list')).toBeTruthy();
   });
 
   it('fills the field instead of adding when you already have one', async () => {
@@ -110,7 +133,7 @@ describe('AddItemSheet completions', () => {
       <AddItemSheet
         {...props}
         known={known(['Tent poles', 9], ['Tent stakes', 8], ['Tent footprint', 7], ['Tent', 1])}
-        elsewhere={[{ key: 'tent', where: 'Camp kitchen' }]}
+        elsewhere={[{ key: 'tent', where: 'Camp kitchen', kind: 'kit' }]}
       />,
     );
 
