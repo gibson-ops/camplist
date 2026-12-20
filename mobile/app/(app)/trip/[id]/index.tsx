@@ -699,6 +699,7 @@ export default function TripScreen() {
         visible={Boolean(taskTarget)}
         title={taskTarget?.kind === 'edit' ? 'Edit to-do' : 'Add to-do'}
         placeholder="Stop the mail"
+        autoCapitalize="sentences"
         initialValue={taskTarget?.kind === 'edit' ? taskTarget.name : ''}
         submitLabel={taskTarget?.kind === 'edit' ? 'Save' : 'Add'}
         onSubmit={(name) => {

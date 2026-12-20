@@ -151,6 +151,7 @@ export function SuggestedList({
         title="Change item"
         label="Item"
         placeholder={editing?.seed.name}
+        autoCapitalize="sentences"
         initialValue={editing ? nameOf(editing) : ''}
         submitLabel="Change"
         onSubmit={(next) => {
