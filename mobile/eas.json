@@ -32,11 +32,7 @@
     "production": {
       "autoIncrement": true,
       "channel": "production",
-      "env": {
-        "APP_VARIANT": "production",
-        "EXPO_PUBLIC_API_URL": "https://api.getcamplist.com",
-        "EXPO_PUBLIC_SYNC_URL": "https://sync.getcamplist.com"
-      }
+      "environment": "production"
     }
   },
   "submit": {

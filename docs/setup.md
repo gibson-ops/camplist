@@ -180,3 +180,25 @@ rm -rf node_modules/expo-modules-jsi/apple/Products
 ```
 
 See https://github.com/expo/expo/issues/46242
+
+## Shipping a release: update or build
+
+Production builds take over-the-air updates (EAS Update) on the `production` channel. Most fixes
+ship that way, with no build and no TestFlight review:
+
+```bash
+cd mobile
+npx eas-cli update --channel production --environment production --platform ios --message "…"
+```
+
+- **What an update can carry:** JavaScript, styles, images, and the phone's database schema
+  (`lib/schema.ts` is JavaScript). A new synced table still needs the API and PowerSync deployed
+  first, as for a build.
+- **What needs a build:** a new or upgraded native library, an Expo SDK upgrade, or an app config
+  change (icon, permissions, plugins). The runtime version is a fingerprint of all of that, so an
+  update published after such a change reaches no existing build instead of crashing one.
+- **When it arrives:** the app checks on launch and downloads in the background; the update runs
+  from the next launch.
+- **Server URLs** come from the EAS `production` environment (`eas env:list production`), for
+  builds and updates alike. `eas.json`'s `production` profile names that environment rather than
+  setting them itself, so an update can't be bundled pointing at the dev stack.
