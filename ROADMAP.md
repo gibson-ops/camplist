@@ -271,6 +271,29 @@ would be a later pass that restricts — no rework created by skipping them now.
   `lists.kind` is already typed ('outbound' | 'return'), so there is a natural seam, but tasks
   probably want their own entity rather than a third kind — see the state machine point above.
 
+  **V1 scope, decided 2026-12-20:** done or not done, add and remove, nothing else. No lead times
+  yet: the to-dos that matter most are "before we leave", and the timing work above can come
+  later. Each list (shared, and each person's) gets its own short to-do section under its
+  packing items, so a to-do has an owner the same way an item does. That means:
+
+  - A `tasks` table hanging off `lists` (its own entity, per the state machine point), synced
+    and upload-checked like `items`.
+  - The trip screen's sections read as groups (Shared, Me, each person), each holding packing
+    items and then to-dos. The group headers are minimal today, so this needs a visual-hierarchy
+    pass, designed and approved before it's built.
+  - Two add rows per group ("Add item", "Add to-do") rather than one row that has to guess.
+
+- **Final checklist before you leave** — a button, as departure gets close, that walks through
+  everything still unpacked or undone, one at a time, and asks for an accounting. Each one gets
+  packed (or done), or a reason it isn't. That surfaces what was missed while there's still time,
+  which the post-trip reflection can't.
+
+  The reasons are mostly the reflection vocabulary already in the schema: `skipped` (decided not
+  to bring), `didnt_fit` (not for this kind of trip), `mistracked` (packed, never ticked). Recorded
+  before departure they're better evidence than a guess afterward, so they feed the same learning
+  loop. The same reasons fit an item removed from a list: "remove, and why" instead of a silent
+  delete. Keep the walkthrough skippable and fast. It's an offer near departure, not a gate.
+
 - **Offline for the home screen app — a service worker is the only route, and probably the wrong
   one.** Worth writing down because the answer is counterintuitive and the question keeps coming up.
 
