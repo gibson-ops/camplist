@@ -11,7 +11,7 @@ import { Chevron } from './Chevron';
  * trip screen stays scannable with four people's lists on it — everyone else's collapses to
  * a single line that still reports its progress, so a closed list is never a blind spot.
  *
- * @param title section name, rendered uppercase in the label style
+ * @param title section name, rendered uppercase in the label style (title style when `strong`)
  * @param count optional progress like "8/14", set in tabular figures so it can tick without
  *              shifting the header
  * @param expanded omit for a static header; supply it (with `onToggle`) to make it collapsible
@@ -21,11 +21,14 @@ export function SectionHeader({
   count,
   expanded,
   onToggle,
+  strong = false,
 }: {
   title: string;
   count?: string;
   expanded?: boolean;
   onToggle?: () => void;
+  /** A group that holds labeled parts of its own (Pack, To do): its name, not a label. */
+  strong?: boolean;
 }) {
   const t = useTheme();
   const collapsible = typeof expanded === 'boolean' && Boolean(onToggle);
@@ -34,7 +37,11 @@ export function SectionHeader({
     <>
       <View style={[styles.title, { gap: t.space.sm }]}>
         {collapsible ? <Chevron direction={expanded ? 'down' : 'right'} size={11} /> : null}
-        <Text variant="label" tone="muted" numberOfLines={1}>
+        <Text
+          variant={strong ? 'title' : 'label'}
+          tone={strong ? undefined : 'muted'}
+          numberOfLines={1}
+        >
           {title}
         </Text>
       </View>

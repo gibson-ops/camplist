@@ -15,6 +15,7 @@ const EMPTY: GuestHousehold = {
   itemGroups: [],
   groupItems: [],
   reflections: [],
+  tasks: [],
 };
 
 /** A guest who packed one trip before signing in: their own person, a shared list and a personal one. */
@@ -34,6 +35,7 @@ const GUEST: GuestHousehold = {
   itemGroups: [{ id: 'kit-1' }],
   groupItems: [{ id: 'group-item-1' }],
   reflections: [{ id: 'note-1', personId: 'guest-me' }, { id: 'note-2' }],
+  tasks: [{ id: 'task-1' }],
 };
 
 // Spread rather than default parameters: `plan(GUEST, undefined)` would take the default back,
@@ -55,7 +57,16 @@ describe('planMerge', () => {
     const covered = new Set(p?.restamp.map((group) => group.entity));
 
     expect(covered).toEqual(
-      new Set(['people', 'trips', 'lists', 'items', 'itemGroups', 'groupItems', 'reflections']),
+      new Set([
+        'people',
+        'trips',
+        'lists',
+        'items',
+        'itemGroups',
+        'groupItems',
+        'reflections',
+        'tasks',
+      ]),
     );
   });
 

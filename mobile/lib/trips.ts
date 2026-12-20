@@ -286,13 +286,19 @@ export function setTripAttendees({
  */
 export function deleteTrip(
   tripId: string,
-  lists: { id: string; items?: { id: string; children?: { id: string }[] }[] }[],
+  lists: {
+    id: string;
+    items?: { id: string; children?: { id: string }[] }[];
+    tasks?: { id: string }[];
+  }[],
 ) {
   const items = lists.flatMap((l) => l.items ?? []);
   const itemIds = [...items, ...items.flatMap((item) => item.children ?? [])].map((i) => i.id);
+  const taskIds = lists.flatMap((l) => l.tasks ?? []).map((task) => task.id);
 
   return db.transaction(async (tx) => {
     if (itemIds.length) await tx.delete(t.items).where(inArray(t.items.id, itemIds));
+    if (taskIds.length) await tx.delete(t.tasks).where(inArray(t.tasks.id, taskIds));
     if (lists.length) {
       await tx.delete(t.lists).where(
         inArray(
@@ -714,7 +720,43 @@ const MERGE_TABLES = {
   itemGroups: t.itemGroups,
   groupItems: t.groupItems,
   reflections: t.reflections,
+  tasks: t.tasks,
 } satisfies Record<MergeEntity, unknown>;
+
+/**
+ * Adds a to-do to a list. Starts not done.
+ *
+ * @param sortOrder caller passes max+1, like `addItem`
+ */
+export async function addTask({
+  listId,
+  householdId,
+  name,
+  sortOrder,
+}: {
+  listId: string;
+  householdId: string;
+  name: string;
+  sortOrder: number;
+}) {
+  return db.insert(t.tasks).values({
+    id: id(),
+    name,
+    done: false,
+    sortOrder,
+    householdId,
+    createdAt: new Date(),
+    listId,
+  });
+}
+
+export async function updateTask(taskId: string, patch: { name?: string; done?: boolean }) {
+  return db.update(t.tasks).set(patch).where(eq(t.tasks.id, taskId));
+}
+
+export async function deleteTask(taskId: string) {
+  return db.delete(t.tasks).where(eq(t.tasks.id, taskId));
+}
 
 /** Removes an item and, if it's a kit, everything inside it. */
 export async function deleteItem(itemId: string, childIds: string[] = []) {

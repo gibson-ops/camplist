@@ -16,6 +16,7 @@ export type TripList = {
   id: string;
   /** undefined for the shared list, which belongs to the trip rather than to a person. */
   ownerId?: string;
+  /** Items and to-dos: a list with either on it is never removed for you. */
   itemCount: number;
 };
 

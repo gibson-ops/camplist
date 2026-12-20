@@ -188,6 +188,21 @@ export const items = pgTable(
   (t) => indexes('items', [t.householdId, t.listId, t.groupId, t.parentId]),
 );
 
+/** Things to do before the trip, on a list beside its packing items. Done or not; see ROADMAP.md. */
+export const tasks = pgTable(
+  'tasks',
+  {
+    id: id(),
+    name: text('name'),
+    done: boolean('done'),
+    sortOrder: doublePrecision('sort_order'),
+    householdId: text('household_id'),
+    createdAt: date('created_at'),
+    listId: text('list_id'),
+  },
+  (t) => indexes('tasks', [t.householdId, t.listId]),
+);
+
 export const itemGroups = pgTable(
   'item_groups',
   {
@@ -283,6 +298,7 @@ export const syncedTables = {
   trips,
   lists,
   items,
+  tasks,
   item_groups: itemGroups,
   group_items: groupItems,
   reflections,
@@ -360,6 +376,11 @@ export const listsRelations = relations(lists, ({ one, many }) => ({
   trip: one(trips, { fields: [lists.tripId], references: [trips.id] }),
   owner: one(people, { fields: [lists.ownerId], references: [people.id] }),
   items: many(items),
+  tasks: many(tasks),
+}));
+
+export const tasksRelations = relations(tasks, ({ one }) => ({
+  list: one(lists, { fields: [tasks.listId], references: [lists.id] }),
 }));
 
 export const itemsRelations = relations(items, ({ one, many }) => ({

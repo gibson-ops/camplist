@@ -91,6 +91,14 @@ export default function MergeScreen() {
           .where(eq(schema.groupItems.householdId, strandedId))
       : null,
   );
+  const tasks = useLive(
+    strandedId
+      ? db
+          .select({ id: schema.tasks.id })
+          .from(schema.tasks)
+          .where(eq(schema.tasks.householdId, strandedId))
+      : null,
+  );
   const reflections = useLive(
     strandedId
       ? db
@@ -99,7 +107,7 @@ export default function MergeScreen() {
           .where(eq(schema.reflections.householdId, strandedId))
       : null,
   );
-  const all = [people, trips, lists, items, itemGroups, groupItems, reflections];
+  const all = [people, trips, lists, items, itemGroups, groupItems, reflections, tasks];
   const isLoading = all.some((query) => query.isLoading);
 
   const guest: GuestHousehold | undefined = useMemo(() => {
@@ -116,6 +124,7 @@ export default function MergeScreen() {
         id: r.id,
         personId: r.personId ?? undefined,
       })),
+      tasks: tasks.data ?? [],
     };
     // The `data` arrays are the inputs; the query wrappers are rebuilt every render.
   }, [isLoading, strandedId, ...all.map((query) => query.data)]);

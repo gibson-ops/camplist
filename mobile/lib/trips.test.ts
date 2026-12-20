@@ -26,14 +26,17 @@ import {
   addKitContent,
   addListForPerson,
   addPerson,
+  addTask,
   advanceItem,
   createTrip,
+  deleteTask,
   deleteTrip,
   nextContentState,
   nextState,
   renamePerson,
   setListExpanded,
   setTripAttendees,
+  updateTask,
   updateTrip,
 } from './trips';
 
@@ -595,6 +598,15 @@ describe('deleteTrip', () => {
     expect(test.rows('trips')).toEqual([]);
   });
 
+  // To-dos hang off the list like items do; deleting the list alone would strand them.
+  it('takes the trip’s to-dos with it', async () => {
+    await seed();
+    await addTask({ listId: 'l-1', householdId: 'hh-1', name: 'Stop the mail', sortOrder: 0 });
+    const [task] = await db.select().from(t.tasks);
+    await deleteTrip('trip-1', [{ id: 'l-1', items: [], tasks: [{ id: task.id }] }]);
+    expect(test.rows('tasks')).toEqual([]);
+  });
+
   // A kit is a reusable template that outlives any one trip.
   it('leaves itemGroups alone', async () => {
     await seed();
@@ -680,5 +692,34 @@ describe('nextContentState', () => {
   it('never reaches loaded, which kit contents cannot be', () => {
     const reachable = (['unpacked', 'packed', 'loaded'] as const).map(nextContentState);
     expect(reachable).not.toContain('loaded');
+  });
+});
+
+describe('to-dos', () => {
+  it('adds one not done, then ticks, renames and removes it', async () => {
+    await addTask({ listId: 'l-1', householdId: 'hh-1', name: 'Stop the mail', sortOrder: 3 });
+    const [task] = await db.select().from(t.tasks);
+    expect(task).toMatchObject({
+      name: 'Stop the mail',
+      done: false,
+      listId: 'l-1',
+      householdId: 'hh-1',
+      sortOrder: 3,
+    });
+
+    await updateTask(task.id, { done: true, name: 'Hold the mail' });
+    expect((await db.select().from(t.tasks))[0]).toMatchObject({
+      done: true,
+      name: 'Hold the mail',
+    });
+
+    await deleteTask(task.id);
+    expect(test.rows('tasks')).toEqual([]);
+  });
+
+  // Uploads are checked a row at a time, so a to-do must arrive whole (see lib/db.ts).
+  it('writes the whole row in one insert', async () => {
+    await addTask({ listId: 'l-1', householdId: 'hh-1', name: 'Fill the propane', sortOrder: 0 });
+    expect(writes().map((w) => w.sql.split(' ')[0].toLowerCase())).toEqual(['insert']);
   });
 });

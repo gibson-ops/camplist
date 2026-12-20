@@ -29,6 +29,7 @@ export type LoadedTrip = {
     owner?: { id: string };
     // `state` is here for the matcher: a packed item is how it knows a trip actually happened.
     items?: { id: string; state?: string; children?: { id: string }[] }[];
+    tasks?: { id: string }[];
   }[];
 };
 
@@ -65,7 +66,7 @@ export function useTripEditor({
       (trip.lists ?? []).map((list) => ({
         id: list.id,
         ownerId: list.owner?.id,
-        itemCount: list.items?.length ?? 0,
+        itemCount: (list.items?.length ?? 0) + (list.tasks?.length ?? 0),
       })),
     [trip.lists],
   );

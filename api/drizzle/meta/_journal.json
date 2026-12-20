@@ -29,6 +29,13 @@
       "when": 1797743575631,
       "tag": "0003_person_stage",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797752183746,
+      "tag": "0004_tasks",
+      "breakpoints": true
     }
   ]
 }
