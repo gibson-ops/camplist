@@ -144,9 +144,20 @@ export default function TripScreen() {
 
   // One frozen order per list, recomputed only when the signal ticks. Sorting stays INSIDE a list:
   // across them, a packed item would leave Brooke's section and appear in Walker's.
-  const [orders, setOrders] = useState<Record<string, string[]>>({});
+  // To-dos sort the same way, done sinking like a ticked kit item (`checked`).
+  const [orders, setOrders] = useState<Record<string, { items: string[]; tasks: string[] }>>({});
   useEffect(() => {
-    setOrders(Object.fromEntries(rawLists.map((list) => [list.id, packOrder(list.items)])));
+    setOrders(
+      Object.fromEntries(
+        rawLists.map((list) => [
+          list.id,
+          {
+            items: packOrder(list.items),
+            tasks: packOrder(list.tasks.map((task) => ({ ...task, checked: task.done }))),
+          },
+        ]),
+      ),
+    );
     // Deliberately NOT keyed on the items themselves: recomputing when they change is exactly the
     // live re-sort this avoids.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -154,10 +165,16 @@ export default function TripScreen() {
 
   const lists = useMemo(
     () =>
-      rawLists.map((list) => ({
-        ...list,
-        items: orders[list.id] ? applyOrder(list.items, orders[list.id]) : list.items,
-      })),
+      rawLists.map((list) => {
+        const order = orders[list.id];
+        return order
+          ? {
+              ...list,
+              items: applyOrder(list.items, order.items),
+              tasks: applyOrder(list.tasks, order.tasks),
+            }
+          : list;
+      }),
     [rawLists, orders],
   );
 
@@ -699,6 +716,7 @@ export default function TripScreen() {
         visible={Boolean(taskTarget)}
         title={taskTarget?.kind === 'edit' ? 'Edit to-do' : 'Add to-do'}
         placeholder="Stop the mail"
+        autoCapitalize="sentences"
         initialValue={taskTarget?.kind === 'edit' ? taskTarget.name : ''}
         submitLabel={taskTarget?.kind === 'edit' ? 'Save' : 'Add'}
         onSubmit={(name) => {

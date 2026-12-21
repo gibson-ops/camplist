@@ -9,6 +9,8 @@ import { ConfirmButton } from './ConfirmButton';
  * bespoke sheet per noun would drift in padding and button order for no gain.
  *
  * @param initialValue prefilled for a rename, empty for a create
+ * @param autoCapitalize 'words' for names (trips, people); 'sentences' for things you'd write
+ *                       as text (an item, a to-do)
  * @param destructive optional delete affordance, armed-then-fired (see ConfirmButton)
  * @param fields more to fill in before committing, between the field and the button
  * @param children more about the same thing, below the commit (inviting a person, say)
@@ -19,6 +21,7 @@ export function NameSheet({
   label,
   placeholder,
   initialValue = '',
+  autoCapitalize = 'words',
   submitLabel = 'Save',
   onSubmit,
   onClose,
@@ -31,6 +34,7 @@ export function NameSheet({
   label?: string;
   placeholder?: string;
   initialValue?: string;
+  autoCapitalize?: 'words' | 'sentences';
   submitLabel?: string;
   onSubmit: (name: string) => void;
   onClose: () => void;
@@ -61,7 +65,7 @@ export function NameSheet({
         value={value}
         onChangeText={setValue}
         autoFocus
-        autoCapitalize="words"
+        autoCapitalize={autoCapitalize}
         returnKeyType="done"
         onSubmitEditing={submit}
       />

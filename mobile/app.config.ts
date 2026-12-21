@@ -92,13 +92,20 @@ const config: ExpoConfig = {
   },
   extra: {
     // The API (auth + uploads) and the PowerSync service. Both default to the dev stack on finn;
-    // a release build sets them in eas.json. Public by design: neither is a secret.
+    // a release build and an over-the-air update both take them from the EAS `production`
+    // environment (eas.json `environment`), so an update can't ship pointing at the dev stack.
+    // Public by design: neither is a secret.
     apiUrl: process.env.EXPO_PUBLIC_API_URL ?? 'https://cl-api-powersync.argo.gibsonops.com',
     syncUrl: process.env.EXPO_PUBLIC_SYNC_URL ?? 'https://cl-sync-powersync.argo.gibsonops.com',
     // The Expo project (@gibson-ops/camplist). Not secrets; every build needs them.
     eas: { projectId: 'b92e432e-40ca-4a7a-939e-a4c6950c924b' },
   },
   owner: 'gibson-ops',
+  // Over-the-air updates (EAS Update). A build takes updates published to its eas.json `channel`.
+  updates: { url: 'https://u.expo.dev/b92e432e-40ca-4a7a-939e-a4c6950c924b' },
+  // A hash of everything native (dependencies, plugins, this config). An update only reaches
+  // builds with the same hash, so one that needs a native change can't land on a build without it.
+  runtimeVersion: { policy: 'fingerprint' },
 };
 
 export default config;
